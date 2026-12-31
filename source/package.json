@@ -11,7 +11,7 @@
     "portable": "vite build && node portable.js",
     "dev": "vite",
     "build": "vite build",
-    "test": "node test.js && node combat.test.js && node progression.test.js && node scene.test.js"
+    "test": "node test.js && node hazards.test.js && node combat.test.js && node progression.test.js && node scene.test.js"
   },
   "type": "module"
 }

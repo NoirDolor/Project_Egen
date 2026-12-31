@@ -560,3 +560,93 @@ input {
     transparent 99%
   );
 }
+.parchment {
+  background: linear-gradient(
+    98deg,
+    #bb975e,
+    #f2daae 13%,
+    #e2c899 49%,
+    #ccb382 50%,
+    #ecd1a1 52%,
+    #d4b27d
+  );
+  padding: 1.08rem 2rem 1.5rem;
+  text-align: left;
+  color: #38241c;
+  box-shadow: inset 0 0 32px #5d300979;
+  transform: rotate(-1deg);
+  margin: 1.2rem 0.3rem;
+}
+.parchment p,
+.parchment i {
+  font:
+    italic 1.3rem/1.33 "EB Garamond",
+    serif;
+  color: #38241c;
+}
+.parchment i {
+  font-size: 1rem;
+  color: #623924;
+}
+#floor,
+#life,
+#weapon,
+#vessel {
+  font-weight: 500;
+  letter-spacing: 0.025em;
+}
+#floor {
+  padding: 0 0 0.47rem;
+  border-image: linear-gradient(90deg, #e7b976, transparent) 1;
+  border-bottom: 1px solid;
+}
+#floor small,
+#life small {
+  letter-spacing: 0.17em;
+  color: #ffda98;
+}
+#bar {
+  height: 8px;
+  background: linear-gradient(90deg, #100d15, #3e2830);
+  outline: 1px solid #c0a16c;
+  position: relative;
+}
+#bar div {
+  background: linear-gradient(#eb8568, #b43230 36%, #781f25 90%);
+  transition: width 0.17s ease-out;
+}
+#bar::before,
+#bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  background: #c1a36c;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 1px #34221c;
+}
+#bar::before {
+  left: -7px;
+}
+#bar::after {
+  right: -7px;
+}
+#prompt:not(:empty),
+#alert:not(:empty) {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #0a080bcc 14% 86%,
+    transparent
+  );
+  padding: 0.55rem 2.2rem;
+  line-height: 1.42;
+  font: 500 clamp(13px, 1.06vw, 18px)/1.4 var(--serif);
+  color: #fff0cd;
+}
+#vision {
+  color: #ffdeb1;
+  letter-spacing: 0.055em;
+  font-size: clamp(14px, 1.22vw, 19px);
+}

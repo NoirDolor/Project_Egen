@@ -1,3 +1,13 @@
+import atlas from "./materials.webp?inline";
+import {
+  physical,
+  trapPose,
+  radius,
+  CAGE,
+  bolts,
+  boltHeight,
+  world,
+} from "./hazards.js";
 import { warning } from "./combat.js";
 import { drawFigure } from "./software-figures.js";
 import stoneUrl from "./masonry.webp?inline";
@@ -6,6 +16,16 @@ import { point, dist } from "./labyrinth.js";
 export function software(canvas) {
   const wallImage = typeof Image === "undefined" ? null : new Image();
   if (wallImage) wallImage.src = stoneUrl;
+  const materials = new Image();
+  let table;
+  materials.onload = () => {
+    const panel = document.createElement("canvas");
+    panel.width = panel.height = 512;
+    const g = panel.getContext("2d");
+    g.drawImage(materials, 0, 0, 512, 512);
+    table = g.getImageData(0, 0, 512, 512).data;
+  };
+  materials.src = atlas;
   const c = canvas.getContext("2d"),
     pi = Math.PI;
   let buffer, w, h, lens, depth, horizon, cos, sin, hero, objects;
@@ -45,6 +65,14 @@ export function software(canvas) {
   }
   function build(f) {
     objects = [...f.statues];
+    if (f.village) {
+      objects.push(...f.relics);
+      for (const z of [15, 31, 42])
+        for (const x of [19, 29]) objects.push({ x, z, id: "light" });
+      objects.push({ x: 18.13, z: 37.56, id: "light" });
+      for (const x of [12, 36]) objects.push({ x, z: 26, id: "cart" });
+      return;
+    }
     for (let [x, z] of f.queue) {
       let p = point([x, z]);
       if (f.kind !== 1 && (x + z) % 3 === 0 && !f.open(x - 1, z))
@@ -79,6 +107,7 @@ export function software(canvas) {
         [94, 143, 87],
         [167, 74, 56],
         [166, 129, 97],
+        [95, 76, 68],
       ][k];
     const height = 1.56 + p.y;
     const pixels = buffer.data,
@@ -87,6 +116,7 @@ export function software(canvas) {
         [123, 154, 76],
         [93, 52, 43],
         [105, 91, 82],
+        [81, 74, 82],
       ][k];
     for (let y = 0; y < h; y++) {
       const floor = y > horizon;
@@ -99,9 +129,14 @@ export function software(canvas) {
       const a = p.x + d * (sin - (w * 0.5 * cos) / lens),
         b = p.z + d * (-cos - (w * 0.5 * sin) / lens);
       const fade = 1 / (1 + d * 0.052),
-        sky = field && !floor;
+        sky =
+          (field ||
+            (f.village && !(p.x >= 10 && p.x < 18 && p.z >= 34 && p.z < 38))) &&
+          !floor;
       const value = sky
-        ? [90 + 130 * fade, 145 + 80 * fade, 188 + 47 * fade]
+        ? f.village
+          ? [64 - 47 * fade, 76 - 52 * fade, 116 - 63 * fade]
+          : [90 + 130 * fade, 145 + 80 * fade, 188 + 47 * fade]
         : colors;
       for (let x = 0; x < w; x++) {
         const u = (a + (x * d * cos) / lens + 512) % 1,
@@ -118,6 +153,25 @@ export function software(canvas) {
         pixels[ix] = value[0] * shade + (sky ? 0 : 6);
         pixels[ix + 1] = value[1] * shade + (sky ? 0 : 8);
         pixels[ix + 2] = value[2] * shade + (sky ? 0 : 16);
+        if (table && floor) {
+          const wx = a + (x * d * cos) / lens,
+            wz = b + (x * d * sin) / lens;
+          const inside =
+            f.village && wx >= 10 && wx < 18 && wz >= 34 && wz < 38;
+          const px = ((wx * 64) & 255) + (f.village ? 256 : 0),
+            py =
+              ((wz * 64) & 255) + (field || (f.village && !inside) ? 256 : 0);
+          const j = (py * 512 + px) * 4;
+          const light = fade * (field ? 1.47 : f.village ? 0.81 : 1.03);
+          pixels[ix] =
+            table[j] * light * (k === 0 ? 0.81 : k === 2 ? 1.45 : 1) + 6;
+          pixels[ix + 1] = table[j + 1] * light * (k === 2 ? 0.68 : 1) + 8;
+          pixels[ix + 2] =
+            table[j + 2] *
+              light *
+              (k === 0 || f.village ? 1.33 : k === 2 ? 0.6 : 1) +
+            16;
+        }
         if (f.safe && floor) {
           const offset = Math.abs(a + (x * d * cos) / lens - 12),
             along = b + (x * d * sin) / lens;
@@ -134,6 +188,17 @@ export function software(canvas) {
       }
     }
     c.putImageData(buffer, 0, 0);
+    if (f.village) {
+      const a = project({ x: p.x - 4, z: p.z - 23 });
+      if (a.d > 1) {
+        const y = horizon - (9 * lens) / a.d;
+        aura(a.x, y, h * 0.29, "#b3d3f495");
+        c.fillStyle = "#e0e7ed";
+        c.beginPath();
+        c.arc(a.x, y, h * 0.054, 0, 2 * pi);
+        c.fill();
+      }
+    }
     if (field) {
       aura(w * 0.7, horizon - h * 0.32, h * 0.28, "#fffcc2");
       loop(w * 0.7, horizon - h * 0.32, h * 0.05, h * 0.05, "#fffbd7");
@@ -175,7 +240,10 @@ export function software(canvas) {
           tz += 4 / Math.abs(dz);
           j += sz;
         }
-      } while (f.open(i, j));
+      } while (
+        f.accessible(i - (side ? sx : 0), j - (side ? 0 : sz), i, j) ||
+        (f.village && i === 6 && j === 6)
+      );
       depth[x] = depth[x + 1] = d;
       let unit = lens / d,
         u = (side ? p.z + dz * d : p.x + dx * d) + 2;
@@ -189,6 +257,42 @@ export function software(canvas) {
         "rgb(" +
         base.map((n) => Math.round(10 + n * intensity)).join(",") +
         ")";
+      if (f.village && i > 0 && j > 0 && i < 12 && j < 12) {
+        const a = u % 4,
+          roof =
+            6.56 +
+            (!side ? 2.42 - 0.605 * Math.abs(((u - 4 + 48) % 8) - 4) : 0);
+        top = bottom - 6.07 * unit;
+        if (table) {
+          const sw = materials.naturalWidth * 0.5;
+          c.drawImage(
+            materials,
+            sw + 2 + Math.floor((a * (sw - 5)) / 4),
+            0,
+            1,
+            sw - 1,
+            x,
+            top,
+            2,
+            bottom - top + 1,
+          );
+          rect(x, top, 2, bottom - top, "#10163684");
+        } else rect(x, top, 2, bottom - top + 1, rgb);
+        rect(x, bottom - unit * roof, 2, unit * (roof - 6) + 1, "#182134");
+        if (edge || (a > 1.91 && a < 2.09))
+          rect(x, top, 2, bottom - top, "#1a1522");
+        for (const y of [3.04, 5.95, 0.14])
+          rect(x, bottom - y * unit, 2, 0.14 * unit, "#231a24");
+        if (a > 0.56 && a < 1.63) {
+          rect(x, bottom - 4.99 * unit, 2, 1.52 * unit, "#211821");
+          if (a > 0.65 && a < 1.54 && Math.abs(a - 1.12) > 0.067) {
+            const col = (i + j) % 3 ? "#946346" : "#e8ac68";
+            for (const y of [4.89, 4.23])
+              rect(x, bottom - y * unit, 2, 0.57 * unit, col);
+          }
+        }
+        continue;
+      }
       rect(x, top, 2, bottom - top + 1, rgb);
       if (field) {
         const ridge =
@@ -203,7 +307,28 @@ export function software(canvas) {
         rect(x, top - unit * (1 + ridge), 2, unit * (1 + ridge) + 1, "#436947");
         if (Math.sin(u * 11) > 0)
           rect(x, top - unit * (1 + ridge), 2, 0.19 * unit, "#7a974557");
-        if (Math.sin(u * 55) > 0.6) rect(x, top, 2, bottom - top, "#102e243b");
+        // Layer shaded foliage over the hedge instead of repeating stripes.
+        if (table) {
+          const sw = materials.naturalWidth * 0.5;
+          c.globalAlpha = 0.45;
+          c.drawImage(
+            materials,
+            2 + Math.floor(((u % 4) * (sw - 5)) / 4),
+            sw + 2,
+            1,
+            sw - 5,
+            x,
+            top,
+            2,
+            bottom - top,
+          );
+          c.globalAlpha = 1;
+        }
+        const shade =
+          top +
+          unit * (0.46 + 0.26 * Math.sin(u * 4.3) + 0.083 * Math.sin(u * 26));
+        rect(x, shade, 2, Math.max(0, bottom - shade), "#0e342962");
+        rect(x, bottom - unit * 0.24, 2, unit * 0.24, "#041d2154");
         continue;
       }
       if (wallImage?.naturalWidth) {
@@ -284,6 +409,191 @@ export function software(canvas) {
         );
       });
     const list = [...objects, ...f.enemies, ...f.stations, f.exit];
+    // Project both ends of the mechanism. Break long lines into short segments
+    // to avoid drawing through a corridor wall when the camera is near a corner.
+    function segment(a, b, ay, by, col, width, sight = false) {
+      const A = project(a),
+        B = project(b);
+      if (Math.min(A.d, B.d) < 0.28 || Math.max(A.d, B.d) > 42) return;
+      const x = Math.floor((A.x + B.x) * 0.5);
+      if (x < 0 || x >= w || (!sight && depth[x] + 0.1 < (A.d + B.d) * 0.5))
+        return;
+      c.strokeStyle = col;
+      c.lineWidth = Math.max(
+        0.77,
+        Math.min(9, (2 * width * lens) / (A.d + B.d)),
+      );
+      c.beginPath();
+      c.moveTo(A.x, horizon + ((height - ay) * lens) / A.d);
+      c.lineTo(B.x, horizon + ((height - by) * lens) / B.d);
+      c.stroke();
+    }
+    function curve(center, r, y, color, width, count = 56) {
+      let a = { x: center.x + r, z: center.z };
+      for (let i = 1; i <= count; i++) {
+        const theta = (2 * pi * i) / count;
+        const b = {
+          x: center.x + Math.cos(theta) * r,
+          z: center.z + Math.sin(theta) * r,
+        };
+        segment(a, b, y, y, color, width);
+        a = b;
+      }
+    }
+    if (p.lock) {
+      const r = CAGE,
+        top = Math.min(1, 0.085 + p.lock.age * 3.4) * 3.35;
+      for (const y of [0.08, 0.22, top]) curve(p.lock, r, y, "#ff694b", 0.038);
+      for (let i = 0; i < 40; i++) {
+        const a = (i * pi) / 20 + 0.019 * Math.sin(t * 2);
+        const q = {
+          x: p.lock.x + r * Math.cos(a),
+          z: p.lock.z + r * Math.sin(a),
+        };
+        segment(
+          q,
+          q,
+          0,
+          top,
+          i % 5 ? "#f44446b0" : "#ffab70",
+          i % 5 ? 0.032 : 0.087,
+        );
+      }
+    }
+    for (const trap of f.traps) {
+      const pose = trapPose(trap);
+      if (!physical(trap) || (trap.type === 0 && !pose && trap.used)) continue;
+      if (trap.type === 3) {
+        if (!trap.used) {
+          for (let j = -8; j < 8; j++)
+            segment(
+              world(trap, j * 0.246, 0),
+              world(trap, (j + 1) * 0.246, 0),
+              0.213,
+              0.213,
+              eye ? "#ff5353" : "#9e9178",
+              eye ? 0.04 : 0.013,
+              eye,
+            );
+        }
+        for (let sign of [-1, 1]) {
+          if (pose && trap.clock < 0.17)
+            segment(
+              world(trap, sign * 1.9, 0),
+              world(trap, sign * 1.9 * trap.clock * 6, 0),
+              0.213,
+              0.135,
+              "#c59e6b",
+              0.022,
+            );
+          const q = world(trap, sign * 1.86, 0);
+          segment(q, q, 0.08, 0.64, "#433633", 0.128);
+          for (const v of bolts) {
+            const q = world(trap, sign * 1.84, v);
+            segment(q, q, 0.44, 0.57, "#1b1118", 0.098);
+          }
+        }
+        if (pose) {
+          if (pose.progress < 0.26)
+            for (const v of [-0.95, 0.95])
+              for (let j = -8; j < 8; j++)
+                segment(
+                  world(trap, j * 0.24, v),
+                  world(trap, (j + 1) * 0.24, v),
+                  0.047,
+                  0.047,
+                  "#ffb14f",
+                  0.042,
+                );
+          if (pose.force)
+            for (const v of bolts) {
+              const tip = world(trap, pose.tip, v),
+                nock = world(trap, pose.tip - 0.46, v);
+              segment(nock, tip, boltHeight, boltHeight, "#ffbc52", 0.021);
+              for (const sign of [-1, 1]) {
+                segment(
+                  world(trap, pose.tip - 0.56, v),
+                  nock,
+                  boltHeight + 0.045 * sign,
+                  boltHeight,
+                  "#e65a2b",
+                  0.027,
+                );
+                segment(
+                  world(trap, pose.tip - 0.11, v),
+                  tip,
+                  boltHeight + 0.047 * sign,
+                  boltHeight,
+                  "#fff4ca",
+                  0.031,
+                );
+              }
+            }
+        }
+        continue;
+      }
+      for (let s of [-1, 1]) {
+        const tint = eye && !trap.used ? "#ff6841" : "#24212a";
+        for (let i = -3; i < 3; i++) {
+          const a = i * 0.31,
+            b = a + 0.31;
+          segment(
+            world(trap, a, s * 0.93),
+            world(trap, b, s * 0.93),
+            0.027,
+            0.027,
+            tint,
+            0.019,
+          );
+          segment(
+            world(trap, s * 0.93, a),
+            world(trap, s * 0.93, b),
+            0.027,
+            0.027,
+            tint,
+            0.019,
+          );
+        }
+      }
+      if (pose && pose.progress < 0.22)
+        curve(
+          trap,
+          radius(trap) * (0.33 + 0.67 * pose.charge),
+          0.043,
+          "#ff9335",
+          0.037,
+        );
+      if (pose?.force > 0 && trap.type === 0) {
+        for (let i = -2; i <= 2; i++)
+          for (let j = -2; j <= 2; j++) {
+            const { x, d } = project({
+              x: trap.x + i * 0.4,
+              z: trap.z + j * 0.4,
+            });
+            if (d < 0.32 || x < 0 || x >= w || depth[x | 0] < d) continue;
+            const y = horizon + (height * lens) / d,
+              sz = lens / d;
+            poly(
+              "#d2dbe2",
+              x - 0.11 * sz,
+              y,
+              x,
+              y - 1.31 * sz * pose.force,
+              x + 0.11 * sz,
+              y,
+            );
+            poly(
+              "#565465",
+              x - 0.11 * sz,
+              y,
+              x,
+              y - 1.31 * sz * pose.force,
+              x,
+              y,
+            );
+          }
+      }
+    }
     if (field) {
       for (let i = 0; i < 22; i++) {
         const x = (i * 71 + t * 7) % w,
@@ -291,8 +601,9 @@ export function software(canvas) {
         rect(x, y, 1, 2, "#fffdd5");
       }
     }
-    if (p.lock) list.push({ ...p.lock, prison: true });
+
     for (let o of list.sort((a, b) => dist(p, b) - dist(p, a))) {
+      if (o.hidden) continue;
       let { d, x } = project(o);
       if (
         d < (o.kind ? 1.02 : 0.74) ||
@@ -310,13 +621,150 @@ export function software(canvas) {
       c.save();
       c.translate(x, horizon + height * z);
       c.scale(z, z);
-      if (o.hp || o.kind || o.statue) {
+      if (o.hp || o.kind || o.statue || o.id === "toy") {
         c.fillStyle = "#0b051d70";
         c.beginPath();
         c.ellipse(0, -0.035, o.kind ? 1.43 : 0.76, 0.16, 0, 0, pi * 2);
         c.fill();
       }
-      if (o.kind) {
+      if (o.id === "dry") {
+        c.fillStyle = "#04071988";
+        c.beginPath();
+        c.ellipse(0, -0.06, 2.04, 0.42, 0, 0, pi * 2);
+        c.fill();
+        for (const sign of [-1, 1]) {
+          c.save();
+          c.scale(sign, 1);
+          rect(1.36, -3.6, 0.21, 3.6, "#4b3330");
+          rect(1.39, -3.6, 0.026, 3.6, "#906344");
+          for (const y of [-3.16, -2.93, -0.61, -0.49])
+            rect(1.32, y, 0.29, 0.064, "#b78853");
+          rect(1.22, -0.37, 0.51, 0.37, "#5e5661");
+          poly(
+            "#56362b",
+            0.28,
+            -3.26,
+            1.93,
+            -3.83,
+            1.91,
+            -3.51,
+            0.49,
+            -3.06,
+            0.56,
+            -3.19,
+          );
+          poly("#936142", 0.3, -3.27, 1.93, -3.86, 1.93, -3.79, 0.4, -3.24);
+          rect(0.86, -3.36, 0.028, sign > 0 ? 0.66 : 0.47, "#ba995a");
+          if (sign < 0) poly("#9a774c", 0.87, -2.94, 0.72, -2.65, 1, -2.65);
+          rect(0.014, -0.26, 1.16, 0.26, "#67616a");
+          rect(0.014, -0.27, 1.16, 0.06, "#918988");
+          rect(0.041, -0.69, 0.55, 0.44, "#55515c");
+          c.translate(0.08, sign > 0 ? 0.19 : 0);
+          c.rotate(sign > 0 ? 0.095 : -0.051);
+          poly(
+            "#726c78",
+            0,
+            -1.33,
+            1.16,
+            -1.33,
+            0.64,
+            -0.64,
+            0.07,
+            -0.59,
+            0.04,
+            -0.89,
+            0.2,
+            -1,
+          );
+          poly("#948d96", 0.52, -1.32, 1.16, -1.32, 0.64, -0.64, 0.38, -0.64);
+          poly("#332f39", 0, -1.33, 0.81, -1.51, 1.16, -1.33, 0.57, -1.19);
+          poly(
+            "#427071",
+            0,
+            -1.33,
+            0.62,
+            -1.2,
+            1.14,
+            -1.33,
+            1.01,
+            -1.18,
+            0.62,
+            -1.09,
+            0.08,
+            -1.18,
+          );
+          poly(
+            "#453a42",
+            0.75,
+            -1.26,
+            0.51,
+            -0.92,
+            0.59,
+            -0.93,
+            0.39,
+            -0.68,
+            0.54,
+            -0.99,
+            0.45,
+            -0.94,
+          );
+          c.restore();
+        }
+      } else if (o.id === "light") {
+        rect(-0.07, -3.54, 0.14, 3.54, "#24161b");
+        rect(-0.29, -3.18, 0.58, 0.84, "#473127");
+        rect(-0.24, -3.05, 0.48, 0.57, "#ffd688");
+        aura(0, -2.76, 1.74, "#ff913197");
+        rect(-0.26, -3.07, 0.52, 0.039, "#a26136");
+        for (const x of [-0.175, 0, 0.175])
+          rect(x, -3.08, 0.024, 0.51, "#633a22");
+        poly("#4c3833", -0.34, -3.17, 0, -3.43, 0.34, -3.17);
+      } else if (o.id === "toy") {
+        rect(-0.34, -0.46, 0.67, 0.26, "#bc7741");
+        rect(0.13, -0.76, 0.18, 0.41, "#ab703f");
+        rect(0.15, -0.8, 0.32, 0.16, "#ae7144");
+        loop(-0.24, -0.14, 0.14, 0.14, "#d79552");
+        rect(-0.19, -0.5, 0.31, 0.09, "#355289");
+      } else if (o.id === "note" || o.id === "cart") {
+        rect(-1.1, -0.97, 2.2, 0.22, "#72402a");
+        for (let s of [-1, 1])
+          rect(s * 0.86 - 0.09, -0.83, 0.17, 0.83, "#452521");
+        if (o.id === "cart") {
+          for (let i = -2; i <= 2; i++)
+            rect(
+              i * 0.63 - 0.31,
+              -2.6,
+              0.63,
+              0.5,
+              i % 2 ? "#a87e4d" : "#8b3c3e",
+            );
+          for (const x of [-1, 1]) rect(x, -2.25, 0.1, 1.35, "#623c2c");
+        } else {
+          poly("#ffe6ad", -0.51, -0.97, -0.37, -1.23, 0.36, -1.22, 0.5, -0.97);
+          for (let line = 0; line < 5; line++)
+            rect(
+              -0.32,
+              -1.19 + line * 0.041,
+              0.52 + 0.13 * Math.cos(line * 7),
+              0.009,
+              "#a6805f",
+            );
+          poly(
+            "#953522",
+            0.16,
+            -1.068,
+            0.227,
+            -1.095,
+            0.295,
+            -1.069,
+            0.243,
+            -1.031,
+          );
+          rect(0.65, -1.36, 0.12, 0.39, "#fde2a1");
+          poly("#ffc96a", 0.661, -1.36, 0.7, -1.53, 0.76, -1.36);
+          aura(0.71, -1.41, 0.96, "#ff9e409e");
+        }
+      } else if (o.kind) {
         const color = "#" + o.color.toString(16).padStart(6, "0");
         if (o.kind === "relic") {
           rect(-0.81, -0.89, 1.62, 0.89, "#5a301f");
@@ -389,7 +837,20 @@ export function software(canvas) {
         );
         rect(-0.075, -2, 0.15, 0.65, "#371d14");
         poly("#ff9e2c", -0.18, -2, 0, -2.8 + Math.sin(t * 9) * 0.12, 0.18, -2);
-        rect(-0.08, -2.3, 0.16, 0.3, "#fff3ab");
+        poly(
+          "#fff4b0",
+          -0.11,
+          -2,
+          Math.sin(t * 11 + x) * 0.061,
+          -2.54,
+          0.11,
+          -2,
+        );
+        poly("#422b23", -0.21, -2.18, 0.21, -2.18, 0.07, -1.74, -0.07, -1.74);
+        for (const y of [-2.18, -2.03, -1.83])
+          rect(-0.19, y, 0.38, 0.058, "#bd8349");
+        for (let i = -1; i <= 1; i++)
+          rect(i * 0.116 - 0.018, -2.22, 0.034, 0.29, "#251c22");
       } else if (o.candles) {
         for (let j = -2; j <= 2; j++) {
           const y = 0.24 + 0.14 * Math.sin(j * 2 + o.x),
@@ -511,6 +972,10 @@ export function software(canvas) {
           poly("#909192", s * 0.51, -1.44, s * 0.44, -1.29, 0, -1.74, 0, -2.05);
           rect(s * 0.055 - 0.055, -2, 0.11, 0.35, "#babbb3");
         }
+        if (o.father) {
+          rect(-0.4, -2.17, 0.8, 0.16, "#245bc0");
+          rect(-0.31, -2.05, 0.18, 0.64, "#315ace");
+        }
         const angle = o.yaw - Math.atan2(p.x - o.x, p.z - o.z);
         if (Math.cos(angle) > 0) {
           const u = 0.23 * Math.sin(angle);
@@ -551,9 +1016,29 @@ export function software(canvas) {
             aura(u, -2.47, 0.43, "#ff803b80");
           }
         }
-      } else if (o === f.exit || (o.type === 3 && !o.hp)) {
+      } else if (o === f.exit) {
         aura(0, -1.3, 2, "#f9ad3eaa");
-        loop(0, -0.08, 1.35, 0.24, "#ffcd62");
+        for (let i = 0; i < 5; i++) {
+          const r = 1.52 - i * 0.28;
+          c.fillStyle = ["#58413a", "#332737", "#201524", "#150f1d", "#0b0815"][
+            i
+          ];
+          c.beginPath();
+          c.ellipse(0, -0.08, r, r * 0.211, 0, 0, pi * 2);
+          c.fill();
+        }
+        loop(0, -0.08, 1.52, 0.32, "#a7784c");
+        loop(0, -0.08, 1.27, 0.27, "#ffcf72");
+        for (let i = 0; i < 18; i++) {
+          const a = (i * pi) / 9;
+          rect(
+            1.37 * Math.sin(a) - 0.042,
+            -0.115 + 0.29 * Math.cos(a),
+            0.084,
+            0.065,
+            "#e9aa55",
+          );
+        }
         for (let y of [-1.8, -1.3])
           poly(
             "#ffdf90",
@@ -572,14 +1057,7 @@ export function software(canvas) {
           );
       } else if (o.hp) {
         drawFigure(c, o, p, t, d, (x - w / 2) / lens, height, cos, sin, z);
-      } else
-        loop(
-          0,
-          -0.04,
-          o.prison ? 2.8 : 1.1,
-          0.2,
-          o.prison ? "#ff2929" : "#997167",
-        );
+      }
       c.restore();
     }
     for (const b of p.bursts || []) {
@@ -628,7 +1106,40 @@ export function software(canvas) {
       for (let o of f.traps)
         if (!o.used) {
           const { x, d } = project(o);
-          if (d > 0.85 && d < 24)
+          if (d > 0.85 && d < 24) {
+            if (!physical(o)) {
+              const n = o.type === 2 ? 8 : o.type === 4 ? 5 : 3;
+              const y = horizon + ((height - 0.12) * lens) / d,
+                r = lens / d;
+              loop(x, y, 0.84 * r, 0.183 * r, "#ff623f");
+              for (let i = 0; i < n; i++) {
+                const a = (i * pi * 2) / n + t * 0.54,
+                  b = a + (pi * 2) / n;
+                const u = x + r * 0.81 * Math.sin(a),
+                  v = y + r * 0.177 * Math.cos(a);
+                poly(
+                  "#fa6146",
+                  u,
+                  v,
+                  x + r * 0.24 * Math.sin(b),
+                  y + r * 0.05 * Math.cos(b),
+                  x + r * 0.28 * Math.sin(a),
+                  y + r * 0.062 * Math.cos(a),
+                );
+                const h = 0.035 * r;
+                poly(
+                  "#ffcd7e",
+                  u - h,
+                  v,
+                  u,
+                  v - h * 1.7,
+                  u + h,
+                  v,
+                  u,
+                  v + h * 1.7,
+                );
+              }
+            }
             loop(
               x,
               horizon + ((height - 0.12) * lens) / d,
@@ -636,6 +1147,7 @@ export function software(canvas) {
               (lens * 0.25) / d,
               "#ff4242",
             );
+          }
         }
     if (eye) {
       for (let q = 0; q < 12; q++)
@@ -684,10 +1196,25 @@ export function software(canvas) {
     } else {
       poly("#9fa6bc", -15, 0, -12, -175, 0, -219, 14, -175, 16, 0);
       poly("#626879", -15, 0, -12, -175, 0, -219, 0, 0);
-      for (let j = 0; j < 14; j++)
-        rect(Math.sin(j * 43) * 9, -12 - j * 11, 4, 7, "#864827");
+      poly("#e8d7b6", -15, 0, -12, -175, 0, -219, -10, -173, -12, 0);
+      poly("#403742", -2, 0, 0, -180, 2, 0);
+      poly("#c3aa7f", 2, -11, 9, -121, 14, -174, 15, -42);
+      for (let j = 1; j <= 5; j++)
+        poly(
+          "#e3b465",
+          -3,
+          -14 * j - 6,
+          0,
+          -14 * j - 11,
+          3,
+          -14 * j - 6,
+          0,
+          -14 * j - 1,
+        );
       poly("#916439", -63, 6, -60, -15, -41, -6, 41, -6, 60, -15, 63, 6, 0, 13);
-      rect(-9, -9, 18, 19, "#e7ba67");
+      poly("#edbd7e", -15, 0, 0, -17, 15, 0, 0, 17);
+      poly("#63251f", -10, 0, 0, -11, 10, 0, 0, 11);
+      poly("#ffa857", -5, 0, 0, -8, 5, 0, 0, 8);
     }
     rect(-24, 33, 54, 48, "#51424a");
     c.restore();

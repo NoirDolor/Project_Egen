@@ -1,3 +1,16 @@
+import {
+  physical,
+  trigger,
+  updateTraps,
+  delay,
+  radius,
+  beginSeal,
+  advanceSeal,
+  confine,
+  CAGE,
+  lane,
+  namesOfTraps,
+} from "./hazards.js";
 import { moves, initFighter, stagger, fight } from "./combat.js";
 import { foley, direction, creatureSound } from "./soundscape.js";
 import hollowUrl from "./hollow.webp?inline";
@@ -83,13 +96,13 @@ function ambience() {
     }
     const active = sound && mode === "play" && f;
     air.gain.gain.setTargetAtTime(
-      active ? [0.053, 0.023, 0.067, 0.034][f.kind] : 0,
+      active ? [0.053, 0.023, 0.067, 0.034, 0.025][f.kind] : 0,
       ctx.currentTime,
       0.16,
     );
     if (active)
       air.filter.frequency.setTargetAtTime(
-        [220, 1150, 114, 375][f.kind],
+        [220, 1150, 114, 375, 182][f.kind],
         ctx.currentTime,
         0.31,
       );
@@ -207,7 +220,7 @@ function guide() {
         ["Open the Eye · Interact", "Q · E"],
         ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
       ]) +
-      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of an incoming attack. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><small>The Living Labyrinth · 0.4 · Desktop</small>",
+      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><small>The Iron Veil · 0.6 · Desktop</small>",
     [
       ["Denizens of the labyrinth", bestiary],
       ["Return", p && $("home").hidden ? pause : home, true],
@@ -468,7 +481,10 @@ function enter(n) {
           : n % 5 === 4
             ? "A Keeper guards the vessel recipe"
             : "Find the golden descent";
-  if (!f.safe && !p.shinki && n >= 2)
+  if (f.village) {
+    msg = "Bellfall  ·  A lamp still burns in the house on the left";
+    if (p.letter) f.statues.at(-1).hidden = false;
+  } else if (!f.safe && !p.shinki && n >= 2)
     msg = "Search the side paths for Shinki · Q reveals its bearing";
   notify(msg, 5);
   hud();
@@ -754,6 +770,7 @@ function target() {
   let best = null,
     val = -Infinity;
   for (let e of f.enemies) {
+    if (e.arrival > 0.25) continue;
     const d = dist(p, e),
       dot =
         d < 0.55
@@ -815,40 +832,32 @@ function attack(e) {
           : "No vessel  ·  Essence lost",
       1.1,
     );
-  if (p.lock && !f.enemies.some((v) => v.summon)) {
+  if (
+    p.lock &&
+    p.lock.sent === p.lock.total &&
+    !f.enemies.some((v) => v.summon)
+  ) {
     p.lock = null;
     notify("The seal breaks");
   }
 }
 function trip(t) {
-  t.used = true;
-  tone(180, 32, 0.58, 0.09, "sawtooth");
-  if (t.type === 0) {
-    notify("Spikes");
-    hurt(p.shadeMail ? 7 : 17, "Caught on hidden spikes.");
+  trigger(t);
+  if (physical(t)) {
+    tone(382, 78, 0.105, 0.078, "triangle");
+    if (sound) foley(ctx, 3250, 660, 0.15, 0.32, direction(p, t));
+    if (t.type === 3) tone(1220, 209, 0.23, 0.048, "triangle");
+    return;
   }
+  tone(180, 32, 0.58, 0.09, "sawtooth");
   if (t.type === 1) {
     p.reverse = 9;
     notify("Reversal array  ·  Controls shifted");
   }
   if (t.type === 2) {
-    p.lock = t;
-    notify("Slaughter array  ·  Kill the three shades");
-    for (let i = 0; i < 3; i++) {
-      let e = {
-        x: t.x + Math.cos(i * 2.094) * 1.56,
-        z: t.z + Math.sin(i * 2.094) * 1.56,
-        type: 1,
-        summon: true,
-      };
-      initEnemy(e);
-      view.spawn(e);
-      f.enemies.push(e);
-    }
-  }
-  if (t.type === 3) {
-    notify("False descent  ·  The labyrinth deceives you");
-    hurt(p.shadeMail ? 5 : 12, "Lost to a false descent.");
+    p.lock = beginSeal(t, f.n);
+    notify("Slaughter array  ·  Survive the summoning", 2.1);
+    tone(79, 32, 1.12, 0.12);
   }
   if (t.type === 4) {
     Object.assign(p, f.spawn);
@@ -856,12 +865,62 @@ function trip(t) {
     notify("Bewildering array  ·  Back where you began");
   }
 }
+function spring(t, hit) {
+  const spike = t.type === 0;
+  tone(spike ? 955 : 114, spike ? 220 : 23, 0.35, 0.092, "triangle");
+  if (sound)
+    foley(
+      ctx,
+      spike ? 3870 : 1320,
+      spike ? 580 : 78,
+      0.51,
+      0.37,
+      direction(p, t),
+    );
+  burst(t, "dust");
+  if (hit)
+    hurt(
+      spike ? (p.shadeMail ? 7 : 17) : p.shadeMail ? 5 : 12,
+      spike ? "Caught on hidden spikes." : "Struck by a tripwire bolt.",
+      t,
+    );
+}
+function landmark() {
+  return f.relics.find(
+    (o) => dist(p, o) < o.range && (o.id === "dry" || f.visible(p, o)),
+  );
+}
+function inspect(o) {
+  if (o.id === "dry") {
+    if (sound) foley(ctx, 477, 91, 0.86, 0.2);
+    return notify("The basin is split. Nothing here can be purified.", 3);
+  }
+  if (o.id === "toy") {
+    tone(318, 178, 0.28, 0.053, "triangle");
+    return notify(
+      "One wheel is missing. A child has carved thirteen little eyes into the saddle.",
+      4,
+    );
+  }
+  if (!p.letter) {
+    p.letter = true;
+    f.statues.at(-1).hidden = false;
+    if (sound) foley(ctx, 720, 64, 1.37, 0.21, 0.65);
+  }
+  menu(
+    "letter",
+    "A folded letter",
+    '<div class="parchment"><p>We counted the statues again this morning.</p><p>There were twelve yesterday.<br>There are thirteen today.</p><p>Father hasn’t returned.</p><i>In the margin, a child has drawn a blue scarf.</i></div>',
+    [["Fold the letter", resume, true]],
+  );
+}
 function nearby() {
   return f.stations.find((s) => dist(s, p) < (s.kind === "relic" ? 2.6 : 3.3));
 }
 function witness() {
   if (dist(p, f.exit) < 2.55 || p.lock || p.combat) return;
   return f.statues.find((o) => {
+    if (o.hidden) return false;
     const d = dist(p, o);
     return (
       d < 3.2 &&
@@ -893,7 +952,11 @@ function interact() {
         return shrine();
     }
   }
+  const item = landmark();
+  if (item) return inspect(item);
   if (witness()) {
+    if (witness().father)
+      return notify("A blue scarf. The knot is still loose.", 3.6);
     tone(96, 39, 0.88, 0.085);
     if (sound) foley(ctx, 480, 98, 1.42, 0.21);
     return notify(
@@ -920,6 +983,18 @@ function move(o, x, z) {
   function blocked(x, z) {
     if (f.solid(x, z)) return true;
     if (o !== p) return false;
+    if (f.village) {
+      if (
+        Math.abs(z - 26) < 0.98 &&
+        (Math.abs(x - 12) < 2.02 || Math.abs(x - 36) < 2.02)
+      )
+        return true;
+      if (Math.abs(x - 11.7) < 0.88 && Math.abs(z - 36) < 1.4) return true;
+      if (
+        f.statues.some((a) => !a.hidden && Math.hypot(a.x - x, a.z - z) < 0.86)
+      )
+        return true;
+    }
     return f.stations.some(
       (s) =>
         Math.abs(x - s.x) < (s.kind === "relic" ? 1 : 1.9) &&
@@ -958,14 +1033,14 @@ function tick(dt) {
     sin = Math.sin(p.yaw),
     cos = Math.cos(p.yaw);
   move(p, (sin * a + cos * b) * speed, (-cos * a + sin * b) * speed);
-  if (p.lock && dist(p, p.lock) > 2.8) Object.assign(p, prev);
+  if (p.lock) confine(p, p.lock, CAGE - 0.24);
   const lastFoot = Math.floor(p.step / 3.3);
   p.step += dist(prev, p) * 2;
   if (!p.y && lastFoot !== Math.floor(p.step / 3.3)) {
     tone(f.kind === 1 ? 77 : 133, 42, 0.095, 0.028, "triangle");
     if (sound) {
       const side = lastFoot % 2 ? 0.21 : -0.21;
-      foley(ctx, [460, 1760, 840, 575][f.kind], 142, 0.16, 0.095, side);
+      foley(ctx, [460, 1760, 840, 575, 315][f.kind], 142, 0.16, 0.095, side);
       foley(
         ctx,
         f.kind === 1 ? 3800 : 2450,
@@ -988,17 +1063,28 @@ function tick(dt) {
   if (held(p.reverse ? "Space" : "Mouse") || keys.KeyF) {
     if (!p.cool) attack(target());
   }
-  if (!p.lock)
-    for (let t of f.traps)
-      if (!t.used && dist(p, t) < 1.18 && p.y < 0.45) {
-        trip(t);
-        break;
-      }
+  updateTraps(f, p, delta, trip, spring, prev, (t) => {
+    tone(427, 64, 0.17, 0.063, "triangle");
+    if (sound) foley(ctx, 3800, 690, 0.38, 0.29, direction(p, t), 2);
+  });
+  if (mode === "play")
+    advanceSeal(f, p, delta, (e) => {
+      initEnemy(e);
+      view.spawn(e);
+      f.enemies.push(e);
+      burst(e, "dust");
+      if (sound) foley(ctx, 166, 710, 0.68, 0.16, direction(p, e), 3);
+    });
   if (mode !== "play") return;
   for (let e of f.enemies) {
     if (mode !== "play") break;
     e.flash = Math.max(0, e.flash - dt);
+    if (e.arrival > 0) {
+      e.arrival = Math.max(0, e.arrival - delta);
+      continue;
+    }
     fight(e, f, p, delta, move, monsterHit, monsterCue);
+    if (e.summon && p.lock) confine(e, p.lock, CAGE - 0.33);
   }
 }
 function monsterHit(d, e) {
@@ -1023,6 +1109,7 @@ function burst(e, type) {
 function breathe(dt) {
   // A glimpse when turning back, never a change to the player's camera.
   for (const o of f.statues) {
+    if (o.hidden) continue;
     const d = dist(o, p);
     if (d > 14) continue;
     const unseen =
@@ -1051,7 +1138,10 @@ function breathe(dt) {
   p.callIn -= dt;
   if (p.callIn > 0) return;
   p.callIn = 5 + Math.random() * 5;
-  if (f.safe) {
+  if (f.village) {
+    tone(158, 142, 1.75, 0.022);
+    foley(ctx, 570, 142, 1.24, 0.107, direction(p, f.relics[0]), 6);
+  } else if (f.safe) {
     const pan = direction(p, f.stations[0]);
     foley(ctx, 1420, 560, 1.14, 0.046, pan, 2.3);
     tone(892, 879, 1.89, 0.01);
@@ -1164,26 +1254,69 @@ function hud() {
     (p.gun ? "REVOLVER" : p.blade ? "TEMPERED SWORD" : "RUSTY SWORD") +
       "<br><small>Tab · Pack</small>",
   );
-  const stall = nearby();
+  const stall = nearby(),
+    item = landmark();
+  const insight =
+    active && !p.lock
+      ? f.traps
+          .filter((t) => {
+            const d = dist(t, p);
+            return (
+              !t.used &&
+              d < 14 &&
+              (d < 1.3 ||
+                (t.x - p.x) * Math.sin(p.yaw) - (t.z - p.z) * Math.cos(p.yaw) >
+                  d * 0.68)
+            );
+          })
+          .sort((a, b) => dist(p, a) - dist(p, b))[0]
+      : null;
+  const plate = f.traps.find(
+    (t) =>
+      t.clock != null &&
+      t.clock < delay(t) &&
+      (t.type === 3 ? Math.abs(lane(t, p)[1]) < 1.1 : dist(p, t) < 1.65),
+  );
+  if (plate) {
+    html(
+      "threat",
+      plate.type === 0 ? "Spikes · Jump" : "Tripwire · Jump or keep moving",
+    );
+    $("threat").style.setProperty(
+      "--wind",
+      Math.round((plate.clock / delay(plate)) * 100) + "%",
+    );
+  }
   html(
     "prompt",
-    witness() && !stall
-      ? "E　Examine the effigy"
-      : stall
-        ? "E　" + stall.label
-        : p.lock
-          ? "Slay the bound shades"
-          : near
-            ? "E　 Descend to floor " + pad(f.n + 1)
-            : f.safe
-              ? "Approach a stall · E to interact"
-              : p.reverse
-                ? "Reversed " +
-                  Math.ceil(p.reverse) +
-                  "s · A forward / D back / W right / S left · Space attack · Click jump"
-                : p.elapsed < 9
-                  ? "WASD move　·　Mouse look　·　Hold click to attack　·　E descend"
-                  : "",
+    item
+      ? "E　" + item.label
+      : witness() && !stall
+        ? "E　Examine the effigy"
+        : stall
+          ? "E　" + stall.label
+          : p.lock
+            ? "Slaughter  ·  " +
+              (p.lock.sent - f.enemies.filter((e) => e.summon).length) +
+              " / " +
+              p.lock.total +
+              " shades slain"
+            : insight
+              ? namesOfTraps[insight.type] +
+                "  ·  " +
+                Math.ceil(dist(p, insight)) +
+                " m"
+              : near
+                ? "E　 Descend to floor " + pad(f.n + 1)
+                : f.safe
+                  ? "Approach a stall · E to interact"
+                  : p.reverse
+                    ? "Reversed " +
+                      Math.ceil(p.reverse) +
+                      "s · A forward / D back / W right / S left · Space attack · Click jump"
+                    : p.elapsed < 9
+                      ? "WASD move　·　Mouse look　·　Hold click to attack　·　E descend"
+                      : "",
   );
   let hint = "";
   if (active) {
@@ -1238,6 +1371,7 @@ window.onkeydown = (e) => {
       [
         "play",
         "acquiring",
+        "letter",
         "unlocked",
         "pack",
         "shrine",

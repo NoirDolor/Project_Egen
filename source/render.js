@@ -1,3 +1,12 @@
+import atlas from "./materials.webp?inline";
+import {
+  physical,
+  trapPose,
+  radius,
+  CAGE,
+  bolts,
+  boltHeight,
+} from "./hazards.js";
 import { warning } from "./combat.js";
 import { rig, pose } from "./creatures.js";
 import stoneUrl from "./masonry.webp?inline";
@@ -5,6 +14,7 @@ import * as T from "three";
 import { point, dist, dirs } from "./labyrinth.js";
 const PI = Math.PI;
 const cube = new T.BoxGeometry(),
+  disc = new T.CylinderGeometry(0.5, 0.5, 1, 48),
   gem = new T.OctahedronGeometry(),
   cone = new T.ConeGeometry(0.5, 1, 7),
   hoop = new T.TorusGeometry(1, 0.034, 5, 36),
@@ -56,6 +66,34 @@ const tex = {
   glow: texture("glow"),
 };
 if (typeof Image !== "undefined") {
+  const source = new Image();
+  const surfaces = ["slab", "wood", "grass", "road"];
+  for (const key of surfaces) {
+    const map = new T.Texture();
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 4;
+    tex[key] = map;
+  }
+  source.onload = () =>
+    surfaces.forEach((key, i) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 512;
+      const w = source.width / 2;
+      c.getContext("2d").drawImage(
+        source,
+        (i % 2) * w + 2,
+        Math.floor(i / 2) * w + 2,
+        w - 4,
+        w - 4,
+        0,
+        0,
+        512,
+        512,
+      );
+      tex[key].image = c;
+      tex[key].needsUpdate = true;
+    });
+  source.src = atlas;
   const image = new Image();
   image.onload = () => {
     tex.stone.image = image;
@@ -75,11 +113,20 @@ function mat(color, style) {
             transparent: style === "ghost",
             depthWrite: style !== "ghost",
           })
-        : new T.MeshLambertMaterial({
-            color,
-            map: tex[style] || null,
-            flatShading: true,
-          }),
+        : ["stone", "slab", "wood", "road", "grass"].includes(style)
+          ? new T.MeshPhongMaterial({
+              color,
+              map: tex[style] || null,
+              bumpMap: tex[style] || null,
+              bumpScale: style === "grass" ? 0.028 : 0.084,
+              specular: style === "grass" ? 0x060807 : 0x28242a,
+              shininess: 16,
+            })
+          : new T.MeshLambertMaterial({
+              color,
+              map: tex[style] || null,
+              flatShading: true,
+            }),
     );
   return mats.get(key);
 }
@@ -220,6 +267,469 @@ export function monster(scene, e) {
   shadow(root, e.type === 2 ? 3.65 : 2.7, 2);
   scene.add(root);
 }
+// The empty square. Every static house detail shares the level's instance batches.
+function bellfall(scene, place, f) {
+  const ash = 0x3e2829,
+    gold = 0xd8a164,
+    wood = 0xc4aca2,
+    slate = 0x717686;
+  const beam = (x, y, z, w, h, d, col = ash, angle = 0, lean = 0) =>
+    place(cube, col, x, y, z, w, h, d, null, angle, lean);
+  const plank = (x, y, z, w, h, d) =>
+    place(cube, wood, x, y, z, w, h, d, "wood");
+  const luminous = (x, y, z, w, h, d) =>
+    place(cube, 0xffc16e, x, y, z, w, h, d, "lit");
+  function lamp(x, z, y) {
+    beam(x, y, z, 0.38, 0.69, 0.38);
+    luminous(x, y, z, 0.39, 0.44, 0.39);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        beam(x + sx * 0.18, y, z + sz * 0.18, 0.045, 0.58, 0.045);
+    glow(scene, x, y, z, 0xffa334, 2.33);
+  }
+  for (const { x, z, open } of f.houses) {
+    const s = x < 24 ? 1 : -1,
+      front = x + s * 4;
+    if (open) {
+      plank(x, 2.05, z + 2, 8, 4.1, 4);
+      plank(x - 3.95, 2, z - 2, 0.12, 4, 4);
+      plank(x, 2, z - 3.95, 8, 4, 0.12);
+      plank(x, 3.61, z - 2, 8, 0.22, 4);
+      for (const q of [-1, 1])
+        beam(front, 1.73, z - 2 + q * 1.92, 0.33, 3.6, 0.23);
+      for (let j = 0; j < 4; j++)
+        beam(x - 3.7 + j * 2, 3.35, z - 2, 0.19, 0.31, 4);
+      for (let j = 0; j < 4; j++)
+        plank(12.7 + j * 1.42, 0.008, 36, 1.43, 0.013, 3.95);
+      lamp(18.25, 37.55, 2.45);
+      add(scene, new T.PointLight(0xffaa58, 19, 7), 16.8, 2.21, 36.8);
+    } else {
+      plank(x, 2, z, 8, 4, 8);
+      plank(front + s * 0.035, 1.24, z, 0.14, 2.48, 1.55);
+      for (let i of [-1, 1])
+        beam(front + 0.13 * s, 1.33, z + i * 0.81, 0.22, 2.66, 0.14);
+      for (let y of [0.42, 1.93, 2.53])
+        beam(front + 0.13 * s, y, z, 0.18, 0.13, 1.67);
+      place(orb, gold, front + 0.27 * s, 1.12, z + 0.57, 0.14, 0.14, 0.14);
+    }
+    place(cube, 0xcbb7a8, x, 5.33, z, 8, 2.75, 8, "stone");
+    for (let y of [3.86, 6.7]) beam(x, y, z, 8.45, 0.25, 8.45);
+    for (let side of [-1, 1]) {
+      for (let dz of [-3.92, -1.08, 1.08, 3.92]) {
+        const X = x + side * 4.01;
+        beam(X, 5.25, z + dz, 0.24, 3.05, 0.22);
+        if (side < 0 || !open || dz >= 0 || dz === -3.92)
+          beam(X, 1.91, z + dz, 0.24, 3.82, 0.22);
+      }
+      for (let q of [-1, 1]) {
+        const X = x + side * 4.08,
+          Z = z + q * 2.47;
+        for (let y of [1.99, 5.34]) {
+          if (side > 0 && open && y < 3 && q < 0) continue;
+          beam(X, y, Z, 0.22, 1.68, 1.53, 0x201e2c);
+          if ((Math.round(z) + q + side) % 5 === 0 || (open && q > 0))
+            luminous(X + side * 0.12, y, Z, 0.04, 1.38, 1.22);
+          for (let a of [-1, 0, 1]) {
+            beam(X + side * 0.15, y, Z + a * 0.55, 0.11, 1.5, 0.079);
+            beam(X + side * 0.15, y + a * 0.69, Z, 0.14, 0.082, 1.48);
+          }
+          beam(X + side * 0.19, y - 0.81, Z, 0.44, 0.09, 1.74, 0x735245);
+        }
+      }
+      for (let i = 0; i < 12; i++)
+        place(
+          cube,
+          slate,
+          x + side * (i + 0.5) * 0.38,
+          9.8 - i * 0.27,
+          z,
+          0.54,
+          0.21,
+          8.98,
+          "slab",
+          0,
+          -side * 0.59,
+        );
+      for (let j = 0; j < 10; j++)
+        plank(
+          x,
+          6.77 + j * 0.31,
+          z + side * 3.92,
+          Math.max(0.21, 8 - j * 0.83),
+          0.32,
+          0.17,
+        );
+      beam(
+        x + side * 2.1,
+        8.25,
+        z + 4.11,
+        5.39,
+        0.19,
+        0.19,
+        ash,
+        0,
+        -side * 0.64,
+      );
+      beam(x, 8.14, z + side * 4.06, 0.23, 3.23, 0.23);
+      beam(x, 2.16, z + side * 4.05, 8, 0.125, 0.13);
+    }
+    place(cube, 0xc6b8b4, x + 2, 9, z + 0.67, 1, 3.71, 0.91, "stone");
+    beam(x + 2, 10.91, z + 0.67, 1.21, 0.27, 1.06);
+  }
+  for (let i = 0; i < 12; i++) {
+    for (const s of [1, -1]) {
+      const u = 4 * i + 2,
+        v = 24 + s * 22;
+      place(cube, 0x978e86, u, 2.2, v + s * 0.15, 4.05, 4.4, 0.36, "stone");
+      place(cube, 0x978e86, v + s * 0.15, 2.2, u, 0.36, 4.4, 4.05, "stone");
+      for (let j = 0; j < 3; j++) {
+        const h = 6 + 4 * f.r();
+        place(cone, 0x142835, u, 3 + j * 3, v + 5 * s, 7 - j, h, 7 - j);
+        place(cone, 0x192c36, v + 6 * s, 3 + j * 3, u, 7 - j, h, 7 - j);
+      }
+    }
+  }
+  // A dry bowl split into two halves, the old jade inlay dark and displaced.
+  for (const side of [-1, 1]) {
+    place(cube, 0xbcafb3, 24 + side * 0.84, 0.15, 24, 1.65, 0.32, 3.38, "slab");
+    place(cube, 0xad9587, 24 + side * 0.52, 0.48, 24, 0.93, 0.43, 2, "slab");
+    const y = side < 0 ? 1.22 : 1;
+    for (let i = -5; i <= 5; i++) {
+      const a = i * 0.27,
+        dx = side * Math.cos(a),
+        dz = Math.sin(a);
+      place(
+        cube,
+        0xb7b2ac,
+        24 + dx * 0.96 + side * 0.22,
+        y - 0.26,
+        24 + dz * 0.96,
+        0.35,
+        0.64,
+        0.39,
+        "stone",
+        -side * a,
+        side * 0.37,
+      );
+      beam(
+        24 + dx * 1.11 + side * 0.22,
+        y + 0.052,
+        24 + dz * 1.11,
+        0.22,
+        0.087,
+        0.35,
+        0x325556,
+        -side * a,
+      );
+      place(
+        orb,
+        0x817581,
+        24 + side * (1.18 + f.r() * 0.7),
+        0.25,
+        23 + f.r() * 2,
+        0.55,
+        0.47,
+        0.48,
+      );
+    }
+    beam(24 + side * 1.54, 1.92, 23, 0.29, 3.83, 0.28);
+    beam(24 + side * 1.86, 3.74, 23, 2.69, 0.27, 0.49, ash, 0, side * 0.19);
+    beam(24 + side * 1.56, 3.3, 23, 0.43, 0.13, 0.48, gold);
+  }
+  beam(23.11, 3.12, 23, 0.018, 0.79, 0.018, gold);
+  beam(24.89, 3.12, 23, 0.018, 0.79, 0.018, gold);
+  shape(scene, cone, gold, 23.11, 2.6, 23, 0.34, 0.47, 0.34);
+  shape(scene, orb, gold, 23.11, 2.36, 23, 0.094, 0.145, 0.094);
+  // Abandoned fruit stalls on either side of the square.
+  for (const x of [12, 36]) {
+    plank(x, 0.52, 26, 3.61, 1.03, 1.4);
+    for (const s of [-1, 1]) beam(x + 1.59 * s, 1.4, 26, 0.21, 2.8, 0.17);
+    for (let i = -4; i <= 4; i++)
+      beam(
+        x + i * 0.43,
+        2.64 - 0.04 * i,
+        26,
+        0.45,
+        0.17,
+        2.26,
+        i % 2 ? 0x8d3b32 : 0xa99373,
+        0,
+        -0.091,
+      );
+    for (let i = 0; i < 10; i++)
+      place(
+        orb,
+        0x99392a,
+        x + f.r() * 2 - 1,
+        1.12,
+        26 + f.r() - 0.5,
+        0.23,
+        0.22,
+        0.22,
+      );
+  }
+  // Writing desk, loose pages, melted candles.
+  plank(11.7, 0.85, 36, 1.11, 0.13, 2.31);
+  for (const s of [-1, 1])
+    for (const q of [-1, 1])
+      beam(11.7 + s * 0.43, 0.42, 36 + q * 0.96, 0.113, 0.84, 0.113);
+  beam(11.7, 0.938, 36, 0.61, 0.023, 0.76, 0xffe2b4, 0.13);
+  for (let j = 0; j < 7; j++)
+    beam(
+      11.57 + 0.052 * j,
+      0.953,
+      36,
+      0.018,
+      0.006,
+      0.51 - 0.17 * (j % 2),
+      0x604139,
+      0.13,
+    );
+  for (let j = 0; j < 3; j++) {
+    beam(
+      11.41 + j * 0.193,
+      1.08,
+      36.78,
+      0.11,
+      0.44 - j * 0.079,
+      0.11,
+      0xf3d6ab,
+    );
+    place(
+      gem,
+      0xffc268,
+      11.41 + j * 0.193,
+      1.35 - j * 0.04,
+      36.78,
+      0.038,
+      0.099,
+      0.038,
+      "lit",
+    );
+  }
+  glow(scene, 11.6, 1.42, 36.7, 0xff9625, 1.17);
+  add(scene, new T.PointLight(0xffb160, 6, 4), 11.79, 1.58, 36.36);
+  // Three wheels survive on the wooden pull toy.
+  const tx = 18.94,
+    tz = 36.44;
+  plank(tx, 0.34, tz, 0.27, 0.31, 0.71);
+  beam(tx, 0.55, tz + 0.27, 0.21, 0.48, 0.22, 0xb47a51);
+  beam(tx, 0.76, tz + 0.4, 0.23, 0.17, 0.41, 0xba8552);
+  beam(tx, 0.51, tz, 0.28, 0.091, 0.31, 0x315785);
+  for (let i = 0; i < 3; i++)
+    shape(
+      scene,
+      orb,
+      gold,
+      tx + 0.18 * (i === 1 ? -1 : 1),
+      0.16,
+      tz + (i === 2 ? 0.24 : -0.24),
+      0.09,
+      0.31,
+      0.31,
+    );
+  for (const z of [15, 31, 42])
+    for (const x of [19, 29]) {
+      beam(x, 1.77, z, 0.17, 3.54, 0.17);
+      beam(x, 3.44, z, 1.34, 0.14, 0.13);
+      lamp(x + (x < 24 ? 0.48 : -0.48), z, 3);
+    }
+  add(scene, new T.PointLight(0x9ac6ff, 23, 11), 24, 4, 25);
+}
+
+function trapModel(scene, t) {
+  const bronze = 0x956841,
+    iron = 0x39353a,
+    lit = 0xff6444;
+  t.mesh = group(scene, t.x, 0, t.z);
+  t.array = group(t.mesh, 0, 0.037, 0);
+  t.rest = group(scene, t.x, 0, t.z);
+  t.device = group(scene, t.x, 0, t.z);
+  for (const g of [t.mesh, t.rest, t.device])
+    g.rotation.y = t.acrossZ ? -PI / 2 : 0;
+  if (!physical(t)) {
+    // Every sigil belongs to the vision overlay. Nothing is left on the floor.
+    ring(t.array, 0, 0, 0, 0.83, lit);
+    const n = t.type === 2 ? 8 : t.type === 4 ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * PI * i) / n;
+      const length = 0.72;
+      box(
+        t.array,
+        lit,
+        Math.sin(a) * 0.43,
+        0.009,
+        Math.cos(a) * 0.43,
+        length,
+        0.023,
+        0.033,
+        "lit",
+      ).rotation.y = a;
+      shape(
+        t.array,
+        gem,
+        0xffba61,
+        0.91 * Math.sin(a),
+        0.09,
+        0.91 * Math.cos(a),
+        0.036,
+        0.106,
+        0.036,
+        "lit",
+      );
+    }
+  } else {
+    t.strike = group(t.device);
+    if (t.type === 0) {
+      // The existing slab is the pressure pad. Narrow seams and corner rivets
+      // catch the light without painting a dormant trap marker.
+      for (const s of [-1, 1]) {
+        box(t.rest, iron, s * 0.93, 0.012, 0, 0.018, 0.016, 1.88);
+        box(t.rest, iron, 0, 0.012, s * 0.93, 1.88, 0.016, 0.018);
+        for (const v of [-1, 1]) {
+          shape(
+            t.rest,
+            orb,
+            bronze,
+            s * 0.857,
+            0.032,
+            v * 0.857,
+            0.081,
+            0.045,
+            0.081,
+          );
+          const x = s * 0.81,
+            z = v * 0.81;
+          box(t.mesh, lit, x, 0.061, z, 0.3, 0.021, 0.034, "lit");
+          box(t.mesh, lit, x, 0.061, z, 0.033, 0.02, 0.3, "lit");
+        }
+      }
+      t.charge = ring(t.device, 0, 0.038, 0, radius(t), 0xff7448);
+      t.plate = box(t.device, 0x28262c, 0, 0.019, 0, 1.86, 0.021, 1.86);
+      for (let i = -2; i <= 2; i++) {
+        box(t.device, 0x514847, i * 0.396, 0.04, 0, 0.267, 0.032, 1.82);
+        for (let j = -2; j <= 2; j++) {
+          const x = i * 0.396,
+            z = j * 0.392;
+          shape(t.strike, cone, 0xbfc7d3, x, 0.64, z, 0.204, 1.29, 0.204);
+          shape(t.strike, cone, iron, x, 0.168, z, 0.25, 0.5, 0.25);
+        }
+      }
+    } else {
+      const mounts = group(scene, t.x, 0, t.z);
+      mounts.rotation.y = t.rest.rotation.y;
+      t.ends = [];
+      box(t.rest, 0x837864, 0, 0.213, 0, 3.93, 0.014, 0.014);
+      t.wireSight = box(t.mesh, lit, 0, 0.213, 0, 3.96, 0.043, 0.043, "ghost");
+      for (const s of [-1, 1]) {
+        const half = group(t.device, 1.94 * s, 0.213, 0);
+        box(half, 0xc59e6b, -s * 0.97, 0, 0, 1.94, 0.022, 0.022);
+        t.ends.push(half);
+        box(mounts, iron, 1.907 * s, 0.36, 0, 0.125, 0.57, 1.58, "stone");
+        for (const v of bolts) {
+          box(mounts, 0x171619, 1.812 * s, boltHeight, v, 0.08, 0.14, 0.125);
+          box(mounts, bronze, 1.821 * s, 0.383, v, 0.09, 0.047, 0.154);
+        }
+        box(t.mesh, lit, 1.81 * s, 0.225, 0, 0.059, 0.41, 0.059, "lit");
+        box(t.device, 0xffb458, 0, 0.051, s * 0.94, 3.83, 0.044, 0.052, "lit");
+      }
+      for (const v of bolts) {
+        box(
+          t.strike,
+          0xffb248,
+          -0.217,
+          boltHeight,
+          v,
+          0.5,
+          0.025,
+          0.025,
+          "lit",
+        );
+        shape(
+          t.strike,
+          gem,
+          0xfff2cd,
+          0,
+          boltHeight,
+          v,
+          0.118,
+          0.049,
+          0.049,
+          "lit",
+        );
+        box(
+          t.strike,
+          0xdd582c,
+          -0.449,
+          boltHeight,
+          v,
+          0.14,
+          0.076,
+          0.016,
+          "lit",
+        ).rotation.z = 0.25;
+      }
+    }
+  }
+  const red = t.type === 2 ? 0xff3957 : 0xff5741;
+  t.warn = ring(t.mesh, 0, 0.1, 0, 1.12, red, "ghost");
+  shape(t.warn, gem, red, 0, 0, -0.88, 0.094, 0.094, 0.42, "ghost");
+}
+function drawTrap(t, eye, time) {
+  const pose = trapPose(t);
+  t.rest.visible = physical(t) && !t.used;
+  t.array.visible = !physical(t) && !t.used && eye;
+  t.mesh.visible = eye && !t.used;
+  if (t.wireSight) t.wireSight.visible = t.mesh.visible;
+  t.warn.visible = t.mesh.visible;
+  t.warn.children[0].visible = t.mesh.visible;
+  t.array.rotation.y = time * 0.54;
+  t.device.visible = !!pose;
+  if (!pose) return;
+  t.strike.visible = pose.force > 0.012;
+  if (t.type === 0) {
+    t.plate.position.y = 0.019 + 0.047 * (1 - pose.settle);
+    t.strike.scale.y = Math.max(0.001, pose.force);
+    t.charge.scale.setScalar(radius(t) * (0.33 + 0.67 * pose.charge));
+    t.charge.visible = pose.progress < 0.26;
+  } else {
+    t.strike.position.x = pose.tip;
+    for (const half of t.ends) {
+      half.scale.x = Math.max(0.001, 1 - t.clock * 6);
+      half.position.y = 0.213 - 0.12 * Math.sin(Math.min(1, t.clock * 6) * PI);
+    }
+  }
+}
+function sealModel(scene) {
+  const g = group(scene);
+  for (const y of [0.09, 0.24, 3.35])
+    ring(g, 0, y, 0, CAGE, 0xef443c).scale.set(CAGE, CAGE, 0.68);
+  for (let i = 0; i < 40; i++) {
+    const a = (i * PI) / 20,
+      x = CAGE * Math.sin(a),
+      z = CAGE * Math.cos(a);
+    box(
+      g,
+      i % 5 ? 0xc63b42 : 0xff9764,
+      x,
+      1.72,
+      z,
+      i % 5 ? 0.034 : 0.078,
+      3.33,
+      0.043,
+      "lit",
+    ).rotation.y = a;
+    if (i % 5 === 0) {
+      const post = group(g, x, 0, z);
+      post.rotation.y = a;
+      box(post, 0x311526, 0, 1.74, 0.056, 0.19, 3.47, 0.17);
+      for (const y of [0.56, 2.84])
+        shape(post, gem, 0xff974e, 0, y, -0.08, 0.12, 0.24, 0.06, "lit");
+    }
+  }
+  return g;
+}
+
 function weapon(cam, gun) {
   const g = group(cam);
   if (gun) {
@@ -243,22 +753,43 @@ function weapon(cam, gun) {
         0.042,
         0.56,
         0.035,
-        "tile",
+        null,
       ).rotation.y = -s * 0.32;
       box(g, 0xe0e3df, s * 0.044, 0.31, 0, 0.007, 0.56, 0.012);
     }
     shape(g, cone, 0xbac0c8, 0, 0.67, 0, 0.098, 0.16, 0.043);
-    for (let i = 0; i < 28; i++)
+    box(g, 0x47434a, 0, 0.294, 0.025, 0.013, 0.495, 0.005);
+    for (let s of [-1, 1]) {
+      box(g, 0xdfb76b, s * 0.057, 0.037, 0.025, 0.146, 0.02, 0.018).rotation.z =
+        -s * 0.38;
+      shape(g, orb, 0xc28d57, s * 0.177, 0.059, 0, 0.043, 0.047, 0.057);
+      box(g, 0xeac286, s * 0.011, 0.124, 0.027, 0.003, 0.172, 0.004);
+      for (let j = 0; j < 4; j++)
+        shape(
+          g,
+          gem,
+          0xca9d62,
+          s * 0.017,
+          0.079 + j * 0.035,
+          0.03,
+          0.007,
+          0.014,
+          0.005,
+        );
+    }
+    for (let j = 0; j < 4; j++)
+      box(g, 0x271e25, 0, -0.067 - j * 0.028, 0.068, 0.094, 0.009, 0.013);
+    for (let j = 0; j < 2; j++)
       box(
         g,
-        0x763b21,
-        0.07 * Math.random() - 0.035,
-        0.04 + Math.random() * 0.53,
-        0.023,
-        0.011,
-        0.021,
-        0.005,
-      );
+        0xb58950,
+        0.03,
+        -0.183 - j * 0.04,
+        0.071,
+        0.153,
+        0.018,
+        0.148,
+      ).rotation.x = -0.53;
   }
   box(g, 0x443633, 0, -0.122, 0.02, 0.11, 0.135, 0.11);
   box(g, 0x625355, 0.036, -0.194, 0.08, 0.13, 0.15, 0.14).rotation.x = -0.58;
@@ -270,6 +801,11 @@ function effigy(scene, o) {
     pale = 0xb7bab8,
     bronze = 0xaa8152;
   shadow(g, 2.4, 2.3);
+  if (o.father) {
+    shape(g, orb, 0x275dba, 0, 2.089, 0.11, 0.97, 0.27, 0.94);
+    box(g, 0x265db2, -0.342, 1.76, 0.44, 0.224, 0.83, 0.072).rotation.z =
+      -0.156;
+  }
   for (const [y, w, h] of [
     [0.08, 1.14, 0.16],
     [0.34, 0.89, 0.4],
@@ -509,7 +1045,7 @@ function battleLayer(scene) {
 }
 
 export function renderer(canvas) {
-  const web = new T.WebGLRenderer({ canvas, antialias: false }),
+  const web = new T.WebGLRenderer({ canvas, antialias: true }),
     cam = new T.PerspectiveCamera(73, 1, 0.115, 115);
   const flash = add(cam, new T.PointLight(0xffba63, 0, 4), 0.28, -0.11, -0.88);
   const light = add(
@@ -535,7 +1071,7 @@ export function renderer(canvas) {
   const size = () => {
     cam.aspect = innerWidth / innerHeight;
     cam.updateProjectionMatrix();
-    const scale = Math.min(1, 1600 / innerWidth, 900 / innerHeight);
+    const scale = Math.min(1, 1920 / innerWidth, 1080 / innerHeight);
     web.setSize(innerWidth * scale, innerHeight * scale, false);
   };
   size();
@@ -544,6 +1080,7 @@ export function renderer(canvas) {
     if (scene)
       scene.traverse((o) => {
         if (o.isInstancedMesh) o.dispose();
+        if (o.name === "contact") o.material.dispose();
         if (o.isPoints || o.name === "firmament") {
           o.geometry.dispose();
           o.material.dispose();
@@ -561,11 +1098,14 @@ export function renderer(canvas) {
       field = k === 1,
       ash = k === 2,
       r = f.r;
-    const wall = [0xdfebff, 0x556957, 0xffb597, 0xffe3b6][k],
-      ground = [0x939199, 0x86a555, 0x884e43, 0xab967a][k],
-      fog = [0x203456, 0xc8e6ec, 0x732723, 0x664344][k];
+    const wall = [0xdfebff, 0x556957, 0xffb597, 0xffe3b6, 0xb9bcc8][k],
+      ground = [0xe1e6f6, 0xe9f8ba, 0xec9d87, 0xffdfc1, 0xe6e0d9][k],
+      fog = [0x203456, 0xc8e6ec, 0x732723, 0x664344, 0x263456][k];
     scene.background = new T.Color(fog);
-    scene.fog = new T.FogExp2(fog, field ? 0.033 : ash ? 0.068 : 0.057);
+    scene.fog = new T.FogExp2(
+      fog,
+      f.village ? 0.039 : field ? 0.033 : ash ? 0.068 : 0.057,
+    );
     add(
       scene,
       new T.HemisphereLight(
@@ -593,8 +1133,62 @@ export function renderer(canvas) {
       dummy.updateMatrix();
       batches.get(key).list.push(dummy.matrix.clone());
     }
+    // Reuse a translucent contact shade for grounded architecture.
+    const shadeMaterial = new T.MeshBasicMaterial({
+      color: 0x090711,
+      transparent: true,
+      opacity: 0.56,
+      map: tex.glow,
+      depthWrite: false,
+    });
+    const shadeMatrices = [];
+    function occlusion(x, z, w, d) {
+      dummy.position.set(x, 0.016, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(w, 0.005, d);
+      dummy.updateMatrix();
+      shadeMatrices.push(dummy.matrix.clone());
+    }
+    if (f.village) {
+      bellfall(scene, place, f);
+      for (const o of f.houses) occlusion(o.x, o.z, 14, 14);
+      occlusion(24, 24, 7.4, 7.4);
+      occlusion(11.7, 36, 3.1, 4);
+      occlusion(18.94, 36.44, 1.2, 1.58);
+      for (const x of [12, 36]) occlusion(x, 26, 6, 3.72);
+    }
     for (let [i, j] of f.queue) {
       let { x, z } = point([i, j]);
+      place(
+        cube,
+        ground,
+        x,
+        -0.1,
+        z,
+        4,
+        0.2,
+        4,
+        f.village ? "road" : field ? "grass" : "slab",
+      );
+      if (f.village) continue;
+      if (k === 0 && ((i + j) % 4 === 0 || j === f.size - 3)) {
+        // A coffered ceiling above key intersections. Clear of jumps and gates.
+        for (const a of [-1, 1]) {
+          place(cube, 0x6d5944, x + 1.62 * a, 5.012, z, 0.103, 0.157, 3.37);
+          place(cube, 0x6d5944, x, 5.012, z + 1.62 * a, 3.37, 0.157, 0.103);
+          for (const b of [-1, 1])
+            place(
+              gem,
+              0xbf9254,
+              x + 1.56 * a,
+              4.896,
+              z + 1.56 * b,
+              0.106,
+              0.135,
+              0.106,
+            );
+        }
+      }
       decorate(
         place,
         scene,
@@ -606,13 +1200,14 @@ export function renderer(canvas) {
         r,
         x === f.spawn.x && z === f.spawn.z - 4,
       );
-      place(cube, ground, x, -0.1, z, 4, 0.2, 4, field ? null : "tile");
+
       if (!field) place(cube, wall, x, 5.25, z, 4, 0.25, 4, "stone");
       for (let [a, b] of dirs) {
         if (f.open(i + a, j + b)) continue;
         let u = x + 2 * a,
           v = z + 2 * b,
           rot = a ? PI / 2 : 0;
+        occlusion(u, v, a ? 2.7 : 6.1, a ? 6.1 : 2.7);
         if (field) {
           for (let q = -1; q <= 1; q++)
             place(
@@ -708,10 +1303,68 @@ export function renderer(canvas) {
           let tx = u - 0.3 * a,
             tz = v - 0.3 * b;
           place(cube, 0x372822, tx, 1.83, tz, 0.14, 0.77, 0.14);
+          place(
+            cube,
+            0x352636,
+            tx + a * 0.22,
+            1.78,
+            tz + b * 0.22,
+            0.36,
+            0.61,
+            0.14,
+            null,
+            rot,
+          );
+          place(
+            cube,
+            0xaa8558,
+            tx + a * 0.13,
+            1.71,
+            tz + b * 0.13,
+            0.081,
+            0.105,
+            0.32,
+            null,
+            rot,
+          );
           place(cube, 0xb17943, tx, 2.1, tz, 0.31, 0.13, 0.31);
-          place(gem, 0xffdf76, tx, 2.39, tz, 0.14, 0.4, 0.14, "lit");
-          glow(scene, tx, 2.4, tz, ash ? 0xff3611 : 0xff8426, 2.55);
-          flames.push([tx, tz]);
+          // A riveted iron basket with a brighter inner flame.
+          place(cone, 0x3c2730, tx, 1.987, tz, 0.37, 0.36, 0.37, null, 0, PI);
+          for (const side of [-1, 1]) {
+            place(
+              cube,
+              0x533630,
+              tx + side * 0.143 * b,
+              2.185,
+              tz + side * 0.143 * a,
+              0.046,
+              0.26,
+              0.046,
+            );
+            place(
+              gem,
+              0xff7b20,
+              tx + side * 0.063 * b,
+              2.29,
+              tz + side * 0.063 * a,
+              0.076,
+              0.222,
+              0.096,
+              "lit",
+              rot,
+              -side * 0.23,
+            );
+          }
+          place(gem, 0xffe79a, tx, 2.33, tz, 0.091, 0.275, 0.097, "lit");
+          const halo = glow(
+            scene,
+            tx,
+            2.4,
+            tz,
+            ash ? 0xff3611 : 0xff8426,
+            2.55,
+          );
+          flames.push({ x: tx, z: tz, halo });
         } else if (r() < 0.23) {
           place(
             cube,
@@ -777,7 +1430,10 @@ export function renderer(canvas) {
             -sign * 0.77,
           );
       }
-      const density = field ? 35 : 6;
+      const protectedFloor =
+        f.traps.some((t) => t.x === x && t.z === z && physical(t)) ||
+        dist(f.exit, { x, z }) < 1;
+      const density = protectedFloor ? 0 : field ? 35 : 6;
       for (let t = 0; t < density; t++) {
         let h = r() * (field ? 0.55 : 0.17);
         place(
@@ -816,12 +1472,22 @@ export function renderer(canvas) {
         }
       }
     }
+    const contact = new T.InstancedMesh(
+      cube,
+      shadeMaterial,
+      shadeMatrices.length,
+    );
+    contact.name = "contact";
+    shadeMatrices.forEach((matrix, i) => contact.setMatrixAt(i, matrix));
+    scene.add(contact);
     for (let { geo, m, list } of batches.values()) {
       const batch = new T.InstancedMesh(geo, m, list.length);
       list.forEach((v, i) => batch.setMatrixAt(i, v));
       scene.add(batch);
     }
-    for (let q = 0; q < 3; q++) add(scene, new T.PointLight(0xff8625, 0, 7));
+    if (!f.village)
+      for (let q = 0; q < 3; q++)
+        add(scene, new T.PointLight(0xff8625, 0, 7)).name = "sconce";
     props = f.stations;
     for (const o of props) stall(scene, o);
     if (f.safe) {
@@ -875,6 +1541,52 @@ export function renderer(canvas) {
         }
     }
     const p = f.exit;
+    // The descending concentric stonework remains fixed as the compass turns.
+    const threshold = group(scene, p.x, 0, p.z);
+    for (let i = 0; i < 6; i++) {
+      const r = 3.24 - i * 0.5;
+      shape(
+        threshold,
+        disc,
+        [0x674b43, 0x403442, 0x291d32, 0x1d1426, 0x0f0a1b, 0x050412][i],
+        0,
+        0.033 + 0.006 * i,
+        0,
+        r,
+        0.018,
+        r,
+        "lit",
+      );
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = (i * PI) / 12,
+        x = 1.54 * Math.sin(a),
+        z = 1.54 * Math.cos(a);
+      box(
+        threshold,
+        i % 2 ? 0xb49156 : 0xa68c78,
+        x,
+        0.074,
+        z,
+        0.366,
+        0.119,
+        0.243,
+        "slab",
+      ).rotation.y = a;
+      if (i % 3 === 0)
+        shape(
+          threshold,
+          gem,
+          0xffc26c,
+          x,
+          0.149,
+          z,
+          0.058,
+          0.037,
+          0.058,
+          "lit",
+        );
+    }
     portal = group(scene, p.x, 0, p.z);
     ring(portal, 0, 0.05, 0, 1.42, 0xffd170);
     ring(portal, 0, 0.06, 0, 1.18, 0xe48836);
@@ -936,7 +1648,7 @@ export function renderer(canvas) {
     shape(sky, orb, 0xffac41, 0, 0, 0, 26, 13, 10, "lit");
     shape(sky, orb, 0x120606, 0, 0, 4, 2, 12, 4, "lit");
     ring(sky, 0, 0, 0, 16, 0xffbf59).rotation.x = 0;
-    if (field) {
+    if (field || f.village) {
       const skyDome = new T.Mesh(
         new T.SphereGeometry(88, 32, 18),
         new T.ShaderMaterial({
@@ -950,6 +1662,13 @@ export function renderer(canvas) {
         vec3 colour=mix(vec3(.92,.79,.56),vec3(.052,.27,.58),smoothstep(-.12,.75,n.y));
         float sun=max(0.,dot(n,normalize(vec3(.37,.48,-1.))));
         colour+=vec3(1.,.78,.32)*(.8*pow(sun,33.)+1.6*smoothstep(.996,.998,sun));
+        ${
+          f.village
+            ? `float moon=max(0.,dot(n,normalize(vec3(-.18,.42,-1.))));
+        colour=mix(vec3(.19,.139,.185),vec3(.009,.017,.056),smoothstep(.0,.65,n.y));
+        colour+=vec3(.56,.68,.81)*(.19*pow(moon,46.)+.95*smoothstep(.9964,.9969,moon));`
+            : ""
+        }
         gl_FragColor=vec4(colour,1.);
         #include <colorspace_fragment>
       }`,
@@ -960,38 +1679,8 @@ export function renderer(canvas) {
       scene.add(skyDome);
     }
     for (let e of f.enemies) monster(scene, e);
-    for (let t of f.traps) {
-      t.mesh = group(scene, t.x, 0, t.z);
-      for (let i = 0; i < 6; i++) {
-        const a = (i * PI) / 3;
-        box(
-          t.mesh,
-          0xff6835,
-          0.92 * Math.sin(a),
-          0.08,
-          0.92 * Math.cos(a),
-          0.12,
-          0.046,
-          0.2,
-          "lit",
-        ).rotation.y = a;
-      }
-      t.warn = ring(t.mesh, 0, 0.12, 0, 1.18, 0xff2635, "ghost");
-      shape(t.warn, gem, 0xff3740, 0, 0, -0.9, 0.12, 0.12, 0.53, "ghost");
-    }
-    prison = ring(scene, 0, 0.2, 0, 2.95, 0xff4146);
-    for (let i = 0; i < 28; i++)
-      box(
-        prison,
-        0xff4146,
-        Math.cos((i * PI) / 14),
-        Math.sin((i * PI) / 14),
-        -0.41,
-        0.008,
-        0.008,
-        0.93,
-        "lit",
-      );
+    for (const t of f.traps) trapModel(scene, t);
+    prison = sealModel(scene);
     for (let i = 0; i < 42; i++)
       trail.push(
         shape(scene, gem, 0xffdd6c, 0, 0, 0, 0.062, 0.1, 0.062, "ghost"),
@@ -1059,12 +1748,14 @@ export function renderer(canvas) {
       p.gun ? 0 : side * hit * 0.38,
       p.gun ? 0 : -0.28 + hit * (side === 1 ? 1.54 : -0.82),
     );
-    const lamps = scene.children.filter(
-      (c) => c.isPointLight && c.parent === scene,
-    );
+    const lamps = scene.children.filter((c) => c.name === "sconce");
     const near = flames
-      .map(([x, z]) => ({ x, z }))
+      .filter((f) => dist(f, p) < 16)
       .sort((a, b) => dist(a, p) - dist(b, p));
+    for (const { halo, x, z } of near)
+      halo.scale.setScalar(
+        2.51 + 0.2 * Math.sin(11 * time + x) + 0.095 * Math.sin(24 * time + z),
+      );
     lamps.forEach((l, i) => {
       l.color.set(f.kind === 2 ? 0xff501b : 0xff922e);
       l.intensity = near[i]
@@ -1079,7 +1770,7 @@ export function renderer(canvas) {
     for (let i = 0; i < fireflies.length; i++) {
       const m = fireflies[i],
         u = m.speed * time;
-      const y = m.y + u * [0.071, 0.18, 0.82, 0.23][f.kind];
+      const y = m.y + u * [0.071, 0.18, 0.82, 0.23, 0.087][f.kind];
       pos.setXYZ(
         i,
         p.x + wrap(m.x - p.x + Math.sin(u)),
@@ -1090,7 +1781,7 @@ export function renderer(canvas) {
     particles.frustumCulled = false;
     pos.needsUpdate = true;
     portal.rotation.y = Math.atan2(p.x - f.exit.x, p.z - f.exit.z);
-    portal.position.y = 0.04 + 0.04 * Math.sin(time * 3);
+    portal.position.y = 0.093 + 0.034 * Math.sin(time * 3);
     const dome = scene.getObjectByName("firmament");
     if (dome) dome.position.copy(cam.position);
     sky.visible = p.awake && f.kind === 1;
@@ -1099,7 +1790,7 @@ export function renderer(canvas) {
     sky.scale.y = 1 - 0.89 * Math.pow(Math.max(0, Math.cos(time * 0.87)), 140);
     for (let { g, head, gaze, lid, o } of statues) {
       const d = dist(p, o);
-      g.visible = d > 0.91 && d < 37;
+      g.visible = !o.hidden && d > 0.91 && d < 37;
       if (!g.visible) continue;
       head.rotation.y = o.yaw;
       head.rotation.x = p.awake ? Math.atan2(0.86 - p.y, d) : 0.075;
@@ -1113,13 +1804,13 @@ export function renderer(canvas) {
     for (let e of f.enemies) {
       pose(e, p, time);
     }
-    for (let t of f.traps) {
-      t.warn.visible = eye;
-      t.warn.children[0].visible = eye;
-      t.mesh.visible = !t.used && eye;
-    }
+    for (const t of f.traps) drawTrap(t, eye, time);
     prison.visible = !!p.lock;
-    if (p.lock) prison.position.set(p.lock.x, 0.06, p.lock.z);
+    if (p.lock) {
+      prison.position.set(p.lock.x, 0.021, p.lock.z);
+      prison.scale.y = Math.min(1, 0.085 + p.lock.age * 3.4);
+      prison.rotation.y = 0.019 * Math.sin(time * 2);
+    }
     const path = eye ? [p, ...f.route(p).slice(1)] : [];
     trail.forEach((v, i) => {
       const j = Math.floor(i / 6),

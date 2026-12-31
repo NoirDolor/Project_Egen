@@ -15,21 +15,25 @@ export function random(seed) {
 export function generate(seed, n) {
   const r = random(seed + n * 92117),
     pick = (a) => a[Math.floor(r() * a.length)];
-  const safe = n % 5 === 0,
-    kind = safe
-      ? 3
-      : n === 1
-        ? 0
-        : n === 2
-          ? 1
-          : n === 3
-            ? 2
-            : Math.floor(r() * 3);
+  const village = n === 7,
+    safe = n % 5 === 0,
+    kind = village
+      ? 4
+      : safe
+        ? 3
+        : n === 1
+          ? 0
+          : n === 2
+            ? 1
+            : n === 3
+              ? 2
+              : Math.floor(r() * 3);
   const name = [
     "The Sunken Keep",
     "Fields of Glass",
     "Cinder Hollow",
     "Haven of Ash",
+    "Bellfall",
   ][kind];
   const size = safe ? 7 : Math.min(23, 11 + 2 * Math.floor(n / 4));
   const grid = Array.from({ length: size }, () => Array(size).fill(0)),
@@ -66,16 +70,57 @@ export function generate(seed, n) {
     }
   for (let z = size - 5; z < size - 1; z++)
     for (let x = mid - 1; x <= mid + 1; x++) clear(x, z);
+  // Expand one existing junction into a chamber before computing navigation.
+  // Floors without a suitable site can omit this encounter entirely.
+  const layout = random(Math.imul(seed, 2654435761) + n * 7139);
+  const arenaFloor =
+    !safe && !village && n >= 2 && (n % 5 === 2 || layout() < 0.46);
+  if (arenaFloor) {
+    const candidates = [];
+    for (let z = 2; z <= size - 4; z++)
+      for (let x = 2; x <= size - 3; x++) {
+        if (!open(x, z) || dist(point([x, z]), spawn) < 16) continue;
+        const neighbours = steps([x, z]).filter((v) => open(...v)).length;
+        if (neighbours >= 2)
+          candidates.push({ x, z, rank: neighbours + layout() * 1.5 });
+      }
+    const center = candidates.sort((a, b) => b.rank - a.rank)[0];
+    if (center)
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) clear(center.x + i, center.z + j);
+  }
+  // Six timber houses flank the square. The southwest house has an open side room.
+  const houses = [];
+  if (village) {
+    for (let j = 1; j < size - 1; j++)
+      for (let i = 1; i < size - 1; i++) clear(i, j);
+    for (let i of [3, 8])
+      for (let j of [2, 5, 9]) {
+        houses.push({ x: 4 * i + 2, z: 4 * j + 2, open: i === 3 && j === 9 });
+        for (let x = i; x < i + 2; x++)
+          for (let z = j; z < j + 2; z++) grid[z][x] = 0;
+      }
+    clear(3, 9);
+    clear(4, 9);
+    grid[6][6] = 0; // broken shrine, so Egen routes around its foundation
+  }
   const all = grid.flatMap((row, z) =>
     row.flatMap((v, x) => (v ? [[x, z]] : [])),
   );
+  // The open room joins the street only at the eastern doorway.
+  function accessible(i, j, x, z) {
+    if (!open(x, z)) return false;
+    if (!village) return true;
+    if (i === x && (i === 3 || i === 4) && Math.min(j, z) === 8) return false;
+    return !(j === 9 && z === 9 && Math.min(i, x) === 2);
+  }
   // Retain the connected component and build shortest-path trees.
   function flood(origin) {
     const queue = [origin],
       tree = new Map([[String(origin), null]]);
     for (const p of queue)
       for (const t of steps(p)) {
-        if (open(...t) && !tree.has(String(t))) {
+        if (accessible(...p, ...t) && !tree.has(String(t))) {
           tree.set(String(t), p);
           queue.push(t);
         }
@@ -84,7 +129,7 @@ export function generate(seed, n) {
   }
   const { queue, tree } = flood(start);
   for (let [x, z] of all) if (!tree.has(String([x, z]))) grid[z][x] = 0;
-  const dest = safe ? end : queue.at(-1),
+  const dest = safe || village ? end : queue.at(-1),
     exit = point(dest),
     guide = flood(dest).tree;
   function route(p, to = dest) {
@@ -98,6 +143,12 @@ export function generate(seed, n) {
     return a;
   }
   function solid(x, z, w = 0.31) {
+    if (village) {
+      if (Math.abs(x - 10) < w + 0.065 && z >= 34 - w && z <= 38 + w)
+        return true;
+      if (Math.abs(z - 34) < w + 0.065 && x >= 10 - w && x <= 18 + w)
+        return true;
+    }
     for (let i of [-w, w])
       for (let j of [-w, w])
         if (!open(Math.round((x + i) / S), Math.round((z + j) / S)))
@@ -143,45 +194,102 @@ export function generate(seed, n) {
   }
   const enemies = [],
     traps = [];
-  if (!safe) {
-    if (n % 5 === 4) enemies.push({ ...take(), type: 3 });
-    for (let i = 0; i < Math.min(5 + n, 21); i++)
-      enemies.push({ ...take(), type: i === 0 ? kind : Math.floor(r() * 3) });
-    for (let i = 0; i < Math.min(5 + n * 2, 32); i++)
+  if (!safe && !village) {
+    const budget = Math.min(
+      3 + Math.floor(n / 2),
+      12,
+      Math.max(1, Math.floor(queue.length * 0.061)),
+    );
+    // Two opposing solid walls define a passage. The wire runs from wall to wall.
+    const cells = spots
+      .filter((q) => dist(q, exit) >= 6)
+      .map((q) => {
+        const [i, j] = cell(q);
+        const ns = open(i, j - 1) && open(i, j + 1),
+          ew = open(i - 1, j) && open(i + 1, j);
+        const passage =
+          (ns && !open(i - 1, j) && !open(i + 1, j)) ||
+          (ew && !open(i, j - 1) && !open(i, j + 1));
+        const wide =
+          ns &&
+          ew &&
+          [-1, 1].every((x) => [-1, 1].every((z) => open(i + x, j + z)));
+        return { ...q, passage, acrossZ: !!ew, wide, rank: layout() };
+      })
+      .sort((a, b) => a.rank - b.rank);
+    const room =
+      arenaFloor &&
+      cells.find(
+        (q) =>
+          q.wide &&
+          dist(q, exit) >= 8 &&
+          dist(q, spawn) >= 14 &&
+          dist(q, treasure) >= 8,
+      );
+    if (room) traps.push({ x: room.x, z: room.z, type: 2 });
+    const free = (q) =>
+      traps.every((t) => dist(q, t) >= (t.type === 2 ? 8 : 7));
+    let devices = 0;
+    const first = layout() < 0.5 ? 0 : 3;
+    for (const q of cells) {
+      if (traps.length >= budget || devices >= Math.round(budget * 0.6)) break;
+      if (!q.passage || !free(q)) continue;
       traps.push({
-        ...take(),
-        type: pick(n === 1 ? [0, 0, 1, 3] : [0, 0, 1, 2, 3, 4]),
+        x: q.x,
+        z: q.z,
+        type: devices % 2 ? 3 - first : first,
+        acrossZ: q.acrossZ,
       });
+      devices++;
+    }
+    // Arrays favour junctions. Never fill missing corridor slots with extra arrays.
+    let sigils = 0;
+    for (const q of cells) {
+      if (traps.length >= budget || sigils >= Math.ceil(budget * 0.5)) break;
+      if (q.passage || !free(q)) continue;
+      const around = steps(cell(q)).filter((v) => open(...v)).length;
+      if (around < 2) continue;
+      traps.push({ x: q.x, z: q.z, type: n === 1 || layout() < 0.57 ? 1 : 4 });
+      sigils++;
+    }
+    spots = spots.filter((q) =>
+      traps.every((t) => dist(q, t) > (t.type === 2 ? 6 : 0)),
+    );
+    if (n % 5 === 4 && spots.length) enemies.push({ ...take(), type: 3 });
+    for (let i = 0; i < Math.min(5 + n, 21) && spots.length; i++)
+      enemies.push({ ...take(), type: i === 0 ? kind : Math.floor(r() * 3) });
   }
-  const stations = safe
-    ? [
-        {
-          kind: "shrine",
-          label: "Purification shrine",
-          x: 7,
-          z: 15,
-          color: 0x23c4b4,
-        },
-        {
-          kind: "market",
-          label: "Arms merchant",
-          x: 17,
-          z: 15,
-          color: 0xd95532,
-        },
-        { kind: "monk", label: "Blind monk", x: 7, z: 8, color: 0xe1b855 },
-        { kind: "travel", label: "Waygate", x: 17, z: 8, color: 0x9172da },
-      ]
-    : n >= 2
+  const stations = village
+    ? []
+    : safe
       ? [
           {
-            kind: "relic",
-            label: "Open chest · Shinki",
-            ...treasure,
-            color: 0x68f4ff,
+            kind: "shrine",
+            label: "Purification shrine",
+            x: 7,
+            z: 15,
+            color: 0x23c4b4,
           },
+          {
+            kind: "market",
+            label: "Arms merchant",
+            x: 17,
+            z: 15,
+            color: 0xd95532,
+          },
+          { kind: "monk", label: "Blind monk", x: 7, z: 8, color: 0xe1b855 },
+          { kind: "travel", label: "Waygate", x: 17, z: 8, color: 0x9172da },
         ]
-      : [];
+      : n >= 2
+        ? [
+            {
+              kind: "relic",
+              label: "Open chest · Shinki",
+              ...treasure,
+              color: 0x68f4ff,
+            },
+          ]
+        : [];
   // Leave the main routes open. The first effigy is always near the entry.
   const carvings = random(seed + n * 491);
   const statues = safe
@@ -200,7 +308,57 @@ export function generate(seed, n) {
           statue: true,
           yaw: 0,
         }));
+  for (let i = statues.length - 1; i >= 0; i--)
+    if (traps.some((t) => dist(t, statues[i]) < (t.type === 2 ? 6.6 : 2.35)))
+      statues.splice(i, 1);
+  if (village) {
+    statues.length = 0;
+    for (const x of [19.09, 28.91])
+      for (const z of [7, 13, 19, 29, 34, 41])
+        statues.push({
+          statue: true,
+          x,
+          z,
+          yaw: x < 24 ? Math.PI / 2 : -Math.PI / 2,
+        });
+    statues.push({
+      statue: true,
+      x: 21.7,
+      z: 37.6,
+      yaw: -1.9,
+      hidden: true,
+      father: true,
+    });
+  }
+  const relics = village
+    ? [
+        {
+          id: "dry",
+          x: 24,
+          z: 24,
+          label: "Inspect ruined shrine",
+          range: 3.82,
+        },
+        {
+          id: "note",
+          x: 11.7,
+          z: 36,
+          label: "Read the folded letter",
+          range: 2.58,
+        },
+        {
+          id: "toy",
+          x: 18.94,
+          z: 36.44,
+          label: "Examine the wooden horse",
+          range: 2.1,
+        },
+      ]
+    : [];
   return {
+    village,
+    houses,
+    relics,
     statues,
     stations,
     n,
@@ -211,6 +369,7 @@ export function generate(seed, n) {
     grid,
     queue,
     open,
+    accessible,
     spawn,
     exit,
     route,

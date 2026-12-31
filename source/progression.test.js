@@ -1,3 +1,16 @@
+import {
+  physical,
+  trigger,
+  updateTraps,
+  delay,
+  radius,
+  beginSeal,
+  advanceSeal,
+  confine,
+  CAGE,
+  lane,
+  namesOfTraps,
+} from "./hazards.js";
 import { moves, initFighter, stagger, fight } from "./combat.js";
 import { foley, direction, creatureSound } from "./soundscape.js";
 // Run game logic against stubbed UI, sound and renderer surfaces.
@@ -29,7 +42,7 @@ const document = {
   },
   pointerLockElement: null,
 };
-const source = readFileSync("main.js", "utf8").replace(/^import .*$/gm, "");
+const source = readFileSync("main.js", "utf8").replace(/^import [^;]+;/gm, "");
 const mock = { draw() {}, build() {}, spawn() {} };
 runInNewContext(
   source +
@@ -163,13 +176,76 @@ assert(f.safe&&f.n===5)
 forge();actions[0][1]()
 assert(p.awake);assert.equal(p.pure,10)
 start();assert.equal(f.n,1);assert.equal(p.hp,100);assert(!p.awake)
-trip({...p,mesh:{},type:2});assert(p.lock)
-for(let e of [...f.enemies])if(e.summon)while(e.hp>0)attack(e)
+p.seed=345
+enter(2)
+const room=f.traps.find(t=>t.type===2)
+assert(room)
+p.x=room.x;p.z=room.z;f.enemies=[]
+tick(.02);assert(p.lock)
+for(let wave=0;wave<3;wave++){
+ for(let k=0;k<120&&!f.enemies.length;k++)tick(.025)
+ assert.equal(f.enemies.length,2)
+ for(const e of [...f.enemies]){
+  assert(e.summon && dist(p,e)>=4 && !f.solid(e.x,e.z))
+  while(e.hp>0)attack(e)
+ }
+ assert.equal(!!p.lock,wave<2)
+}
 assert(!p.lock)
 hurt(200,'test');assert.equal(mode,'dead')
 actions[0][1]();assert.equal(f.n,1)
+enter(7)
+assert.equal(mode,"play");assert(!p.gifts.has(7))
+const bellfall=f
+let snapshot=[p.max,p.hp,p.pure,p.raw,p.shade].join()
+Object.assign(p,{x:24,z:27.4})
+interact();assert.equal(mode,"play");assert(elements.alert.innerHTML.includes("purified"))
+assert.equal(snapshot,[p.max,p.hp,p.pure,p.raw,p.shade].join())
+assert(!nearby())
+assert.equal(f.statues.filter(o=>!o.hidden).length,12)
+Object.assign(p,{x:13.4,z:36})
+interact();assert.equal(mode,"letter")
+assert.equal(f.statues.filter(o=>!o.hidden).length,13)
+actions[0][1]();assert.equal(mode,"play")
+enter(7);assert(!f.statues.at(-1).hidden)
+Object.assign(p,f.spawn)
+const path=f.route(p)
+for(const next of path.slice(1)){
+ const x=(next.x-p.x)/40,z=(next.z-p.z)/40
+ for(let i=0;i<40;i++)move(p,x,z)
+ assert(dist(p,next)<.01, "Blocked on village route "+JSON.stringify(next))
+}
+interact();assert.equal(f.n,8)
+for(const type of [0,3]){
+ for(const avoid of ["stay","run","jump","over"]){
+  const t={x:0,z:0,type}
+  Object.assign(p,{x:0,z:0,y:avoid==="over"?.65:0,hp:100,hit:0,armor:0,dodge:0,shadeMail:false})
+  const area={traps:[t]}
+  updateTraps(area,p,.01,trip,spring)
+  assert.equal(p.hp,100)
+  assert.equal(!!t.used,avoid!=="over")
+  if(avoid==="run")p.z=4
+  if(avoid==="jump")p.y=.82
+  for(let i=0;i<200;i++)updateTraps(area,p,.01,trip,spring)
+  const landed=avoid==="stay"
+  assert.equal(p.hp,landed?type===0?83:88:100)
+  assert(t.clock==null)
+ }
+}
+console.log("Ruined shrine, village investigation, exit route, pressure plates and delayed damage passed")
 `,
   {
+    beginSeal,
+    advanceSeal,
+    confine,
+    CAGE,
+    lane,
+    namesOfTraps,
+    physical,
+    trigger,
+    updateTraps,
+    delay,
+    radius,
     moves,
     initFighter,
     stagger,

@@ -584,7 +584,7 @@ export function pose(e, p, t) {
     wind = e.wind || 0,
     hit = Math.sin(((e.strike || 0) / 0.32) * pi),
     hurt = Math.max(e.flash || 0, 0) * 5;
-  g.position.set(e.x, 0, e.z);
+  g.position.set(e.x, -1.27 * ((e.arrival || 0) / 0.44) ** 2, e.z);
   g.rotation.y = e.facing ?? Math.atan2(p.x - e.x, p.z - e.z);
   const d = Math.hypot(e.x - p.x, e.z - p.z);
   g.visible = d > 0.28 && d < 42;
