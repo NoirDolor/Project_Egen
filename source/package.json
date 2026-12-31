@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/eb-garamond": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "prettier": "^3.10.3",
+    "three": "^0.188.0",
+    "vite": "^8.4.6"
+  },
+  "scripts": {
+    "portable": "vite build && node portable.js",
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node test.js && node combat.test.js && node progression.test.js && node scene.test.js"
+  },
+  "type": "module"
+}

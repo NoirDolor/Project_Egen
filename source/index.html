@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EGEN — The Labyrinth Within</title>
+  </head>
+  <body>
+    <svg
+      style="position: absolute; width: 0; height: 0"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <symbol id="eye" viewBox="0 0 100 66">
+          <path
+            d="M2 33Q50 -5 98 33Q50 71 2 33ZM12 33Q50 6 88 33Q50 60 12 33ZM50 0V17M50 49V66M33 5L38 16M67 5L62 16M18 13L27 21M82 13L73 21M33 61L38 50M67 61L62 50M18 53L27 45M82 53L73 45"
+          />
+          <circle cx="50" cy="33" r="13" />
+          <path fill="currentColor" d="M50 22Q42 33 50 44Q58 33 50 22Z" />
+        </symbol>
+        <symbol id="book" viewBox="0 0 24 24">
+          <path
+            d="M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21 M5 9L9 10 M15 10L19 9 M5 13L9 14 M15 14L19 13"
+          />
+        </symbol>
+        <symbol id="down" viewBox="0 0 24 24">
+          <path d="M2 6L12 13L22 6M4 12L12 18L20 12M12 1V7M12 19V23" />
+        </symbol>
+        <symbol id="gear" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 0V6M12 18V24M0 12H6M18 12H24M4 4L8 8M16 16L20 20M4 20L8 16M16 8L20 4"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <canvas tabindex="-1" id="world"></canvas>
+    <div id="hud" hidden>
+      <div id="injury"></div>
+      <div id="incoming"></div>
+      <div id="threat"></div>
+      <div id="bearing"></div>
+      <div id="hitText"></div>
+      <div id="mouseNote"></div>
+      <div id="floor"></div>
+      <div id="vessel"></div>
+      <div id="cross">◇</div>
+      <div id="target"></div>
+      <div id="alert"></div>
+      <div id="prompt"></div>
+      <div id="life"></div>
+      <div id="weapon"></div>
+      <div id="vision"></div>
+    </div>
+    <div id="home">
+      <div id="dust"></div>
+      <main>
+        <div class="seal">
+          <i></i><svg viewBox="0 0 100 66"><use href="#eye" /></svg><i></i>
+        </div>
+        <h1>EGEN</h1>
+        <h2>The Labyrinth Within</h2>
+        <div class="rule">◆</div>
+        <nav>
+          <button class="primary" id="play">
+            <svg><use href="#down" /></svg>Begin Descent
+          </button>
+          <button id="guide">
+            <svg><use href="#book" /></svg>Field Guide
+          </button>
+          <button id="settings">
+            <svg><use href="#gear" /></svg>Settings
+          </button>
+        </nav>
+      </main>
+      <footer>
+        <svg><use href="#down" /></svg> Deepest floor <b id="record">—</b>
+      </footer>
+    </div>
+    <aside id="tools">
+      <button id="audio" aria-label="Toggle sound" title="Toggle sound">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9H7L13 4V20L7 15H3Z" />
+          <path id="waves" d="M16 8Q20 12 16 16M19 5Q26 12 19 19" />
+        </svg>
+      </button>
+      <button id="full" aria-label="Fullscreen" title="Fullscreen">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15" />
+        </svg>
+      </button>
+    </aside>
+    <div id="modal" hidden><section id="panel"></section></div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

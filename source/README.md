@@ -1,0 +1,45 @@
+# EGEN — The Labyrinth Within
+
+Desktop playtest 0.4 • The Living Labyrinth. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
+
+## Play offline
+
+Open EGEN.html in a desktop browser and click Begin Descent. Grant mouse capture if prompted. Opening the file directly in Brave worked for the prior control build. Some embedded previews block mouse capture.
+
+## What to try in 0.4
+
+- Walk up to the blindfolded figure just ahead and to your right on Floor 1. Face it and press E while out of combat.
+- Watch the amber markers. The bar above the crosshair fills as an enemy prepares its attack. Red marks seen during Egen still indicate hidden traps.
+- A Hollow can be interrupted during its rake. Sidestep an imp once it lines up a leap. Jump late in the Ash Eater’s wind-up. A Keeper hits the centre first, then the surrounding ring. Step inside the smaller circle after the first hit, or move well outside both.
+- Listen for nearby creatures and the change in footsteps between floors. Directional sounds work best in stereo. Settings can mute the game.
+- Revisit an effigy after forging Hōhin.
+
+## Run from source on Windows
+Use Node.js 24. Open a terminal in the source folder and run these commands in order.
+
+```powershell
+npm.cmd ci
+npm.cmd test
+npm.cmd run dev
+```
+
+Open the localhost address printed by Vite. Run `npm.cmd run portable` to create a new standalone EGEN.html in the source directory. To create a static deployment, run `npm.cmd run build` and serve the contents of dist at the site root. Never upload the development folder to a public static host.
+
+## Controls
+- WASD to move, mouse to look, Shift to run, Space to jump.
+- The browser must grant pointer lock. Start with Begin Descent. Move the mouse to look. Esc releases the mouse and pauses. Click the backdrop or Resume to recapture. The game waits for actual pointer lock. On a restricted preview, open the game directly or extract EGEN.html and open it in a desktop browser. V toggles the visible weapon.
+- Hold left click or F to auto-target in front of you. Right click dodges. Keys 1 and 2 equip the sword and revolver.
+- Q reveals a route and hazards, slowing the world for five seconds. The gold path can cross a trap. Sidestep or jump over the red marks.
+- E to descend or use sanctuary services away from the exit. Tab opens the pack. Esc pauses.
+
+## Playtest milestones
+- Floor 1 costs 8 maximum HP per activation. On floor 2, use Q to find the off-path chest and press E to retrieve Shinki with 20 pure essence. If skipped, the chest returns on later hostile floors. Repeated presses while sight is active do not charge or refresh it. Hunt for corrupted essence after that.
+- Keepers on floors 4, 9, 14 and so on hold the Hōhin recipe. Killing them is optional. A cleared floor yields only shade on return.
+- At a sanctuary choose one blessing, then approach a stall and press E. Jade offers purification and forging, red sells arms and armour, gold marks the blind monk and violet opens travel. Each 5 pure restores up to 8 lost capacity. Healing current HP is separate. Only discovered sanctuaries are waygate destinations. After reaching floor 10, travel back to 5 and descend through cleared floors to harvest shade.
+- Forge Hōhin with the recipe, 30 shade, 40 pure and 75 corrupted. Look up in Fields of Glass.
+- One seed per expedition. Progress is session-only. There is no account, tracking or remote leaderboard.
+
+## Files
+main.js handles gameplay and menus. combat.js controls attack timing and collision. soundscape.js synthesizes positional effects locally. labyrinth.js generates seeded levels and navigation. render.js builds Three.js scenes. software.js draws an alternative first-person view without WebGL. The two renderers share gameplay but differ visually. The generated title art is in public/gate.webp. The bestiary portraits and masonry are original generated art. Both renderers use the same articulated geometry from creatures.js. software-figures.js projects these meshes in the CPU fallback. Other visuals and effects are procedural. See public/credits.txt for Three.js and font licenses.
+
+The simulation tests stub rendering or DOM interactions. They do not measure GPU performance or replace playtesting.

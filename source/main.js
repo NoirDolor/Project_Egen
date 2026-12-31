@@ -1,0 +1,1317 @@
+import { moves, initFighter, stagger, fight } from "./combat.js";
+import { foley, direction, creatureSound } from "./soundscape.js";
+import hollowUrl from "./hollow.webp?inline";
+import impUrl from "./imp.webp?inline";
+import ashUrl from "./ash.webp?inline";
+import keeperUrl from "./keeper.webp?inline";
+import { software } from "./software.js";
+import "./style.css";
+import { generate, dist } from "./labyrinth.js";
+import { renderer } from "./render.js";
+const $ = (id) => document.getElementById(id),
+  show = (id, yes) => ($(id).hidden = !yes),
+  html = (id, s) => {
+    if ($(id).innerHTML !== s) $(id).innerHTML = s;
+  };
+const get = (k, d = 0) => {
+  try {
+    return Number(localStorage.getItem("egen-" + k) ?? d);
+  } catch {
+    return d;
+  }
+};
+const set = (k, v) => {
+  try {
+    localStorage.setItem("egen-" + k, v);
+  } catch {}
+};
+let best = get("depth"),
+  sensitivity = get("look", 22),
+  sound = get("sound", 1),
+  showWeapon = get("weapon", 1),
+  ctx,
+  view,
+  p,
+  f,
+  mode = "home",
+  keys = {},
+  time = 0,
+  last = 0,
+  toast = 0;
+const pad = (n) => String(n).padStart(2, "0");
+const record = () => html("record", best ? pad(best) : "—");
+record();
+function tone(base, end, sec = 0.18, volume = 0.044, type = "sine") {
+  if (!sound) return;
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === "suspended") ctx.resume();
+    let a = ctx.createOscillator(),
+      gain = ctx.createGain(),
+      t = ctx.currentTime;
+    a.type = type;
+    a.frequency.setValueAtTime(base, t);
+    a.frequency.exponentialRampToValueAtTime(end, t + sec);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + sec);
+    a.connect(gain).connect(ctx.destination);
+    a.start();
+    a.stop(t + sec);
+  } catch {}
+}
+// Filtered air, leaves, and cinders. No music playback or network audio.
+let air;
+function ambience() {
+  if (!ctx) return;
+  try {
+    if (!air) {
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter(),
+        gain = ctx.createGain();
+      noise.buffer = buffer;
+      noise.loop = true;
+      filter.type = "bandpass";
+      filter.Q.value = 0.74;
+      gain.gain.value = 0;
+      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.start();
+      air = { filter, gain };
+    }
+    const active = sound && mode === "play" && f;
+    air.gain.gain.setTargetAtTime(
+      active ? [0.053, 0.023, 0.067, 0.034][f.kind] : 0,
+      ctx.currentTime,
+      0.16,
+    );
+    if (active)
+      air.filter.frequency.setTargetAtTime(
+        [220, 1150, 114, 375][f.kind],
+        ctx.currentTime,
+        0.31,
+      );
+  } catch {}
+}
+const toggle = () => {
+  sound = 1 - sound;
+  set("sound", sound);
+  soundIcon();
+  tone(390, 820);
+  ambience();
+};
+function soundIcon() {
+  $("waves").setAttribute(
+    "d",
+    sound ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M16 9L22 15M16 15L22 9",
+  );
+}
+soundIcon();
+$("audio").onclick = toggle;
+$("full").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    alert("Use your browser’s fullscreen shortcut (F11).");
+  }
+};
+for (let i = 0; i < 54; i++)
+  $("dust").insertAdjacentHTML(
+    "beforeend",
+    '<b style="left:' +
+      Math.random() * 100 +
+      "%;top:" +
+      Math.random() * 125 +
+      "%;animation-delay:-" +
+      Math.random() * 10 +
+      's"></b>',
+  );
+function menu(state, name, body, actions) {
+  mode = state;
+  ambience();
+  releaseMouse();
+  show("modal", true);
+  show("tools", false);
+  html(
+    "panel",
+    '<svg viewBox="0 0 100 66"><use href="#eye"/></svg><h3>' +
+      name +
+      "</h3>" +
+      body,
+  );
+  for (let [label, fn, primary] of actions) {
+    let b = document.createElement("button");
+    b.textContent = label;
+    b.disabled = !fn;
+    if (primary) b.className = "primary";
+    b.onclick = () => {
+      tone(310, 155);
+      fn();
+    };
+    $("panel").append(b);
+  }
+  $("panel").scrollTop = 0;
+}
+function home() {
+  mode = "home";
+  show("hud", false);
+  releaseMouse();
+  show("home", true);
+  show("tools", true);
+  show("modal", false);
+  record();
+}
+const rows = (a) =>
+  a
+    .map(
+      ([x, y]) => '<div class="line">' + x + "<small>" + y + "</small></div>",
+    )
+    .join("");
+function bestiary() {
+  const notes = [
+    "It circles before raking with both claws. Slip behind its outstretched arms.",
+    "When it crouches, step sideways out of the two lines. The monk seeks its essence.",
+    "Its fists send a quake through the floor. Jump as the fists fall, or escape the circle.",
+    "The first blow strikes the inner circle. Step inside for the second, or stay well clear. Hunt one on floor 4 for the Hōhin recipe.",
+  ];
+  menu(
+    "bestiary",
+    "Denizens",
+    [hollowUrl, impUrl, ashUrl, keeperUrl]
+      .map(
+        (url, i) =>
+          '<div class="entry"><img alt="" src="' +
+          url +
+          '"><div><em>' +
+          names[i] +
+          "</em><br>" +
+          notes[i] +
+          "</div></div>",
+      )
+      .join(""),
+    [["Field guide", guide, true]],
+  );
+}
+function guide() {
+  menu(
+    "guide",
+    "Field Guide",
+    "<p>Descend as far as you can. Find the golden double chevron and press E. Death ends your run.</p>" +
+      rows([
+        ["Move · Sprint · Jump", "WASD · Shift · Space"],
+        ["Look · Release · Recapture", "Mouse · Esc · Click"],
+        ["Attack · Dodge", "Left click / F · Right click"],
+        ["Open the Eye · Interact", "Q · E"],
+        ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
+      ]) +
+      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of an incoming attack. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><small>The Living Labyrinth · 0.4 · Desktop</small>",
+    [
+      ["Denizens of the labyrinth", bestiary],
+      ["Return", p && $("home").hidden ? pause : home, true],
+    ],
+  );
+}
+function settings() {
+  menu(
+    "settings",
+    "Settings",
+    '<label>Mouse sensitivity<input id="look" type="range" min="6" max="60" value="' +
+      sensitivity +
+      '"></label><label>Sound effects<input type="checkbox" id="snd" ' +
+      (sound ? "checked" : "") +
+      '></label><label>Show weapon · V<input type="checkbox" id="weaponView" ' +
+      (showWeapon ? "checked" : "") +
+      "></label>",
+    [["Done", p && $("home").hidden ? pause : home, true]],
+  );
+  $("look").oninput = (e) => {
+    sensitivity = +e.target.value;
+    set("look", sensitivity);
+  };
+  $("snd").onchange = toggle;
+  $("weaponView").onchange = toggleWeapon;
+}
+function toggleWeapon() {
+  showWeapon = 1 - showWeapon;
+  set("weapon", showWeapon);
+  if (p) p.hideWeapon = !showWeapon;
+}
+$("guide").onclick = guide;
+$("settings").onclick = settings;
+
+// Gameplay and camera updates only run while this exact canvas owns pointer lock.
+// Keep browser-owned cursor visibility, with no simulated lock or edge rotation.
+const canvas = $("world");
+const locked = () => document.pointerLockElement === canvas;
+let attempt = 0;
+function releaseMouse() {
+  ++attempt;
+  keys = {};
+  html("mouseNote", "");
+  if (locked()) document.exitPointerLock();
+}
+function lockFailed(ticket, reason) {
+  if (ticket !== attempt || mode !== "acquiring" || locked()) return;
+  const framed = window.self !== window.top;
+  const help = framed
+    ? "Open the game directly in a browser tab or use the offline HTML file. This preview may restrict mouse capture."
+    : "Click Retry to allow mouse capture. If it stays blocked, check the browser’s site permissions or open the offline HTML in a desktop browser.";
+  menu(
+    "unlocked",
+    "Mouse capture paused",
+    "<p>" + help + "</p><em id=lockReason></em>",
+    [
+      ["Retry capture", resume, true],
+      ["Pause menu", pause],
+    ],
+  );
+  $("lockReason").textContent =
+    reason?.message || "The browser did not grant pointer lock.";
+}
+function confirmLock() {
+  if (!locked() || mode !== "acquiring") return;
+  mode = "play";
+  last = performance.now();
+  html("mouseNote", "");
+  ambience();
+}
+function resume() {
+  if (mode === "acquiring") return;
+  keys = {};
+  mode = "acquiring";
+  const ticket = ++attempt;
+  show("modal", false);
+  show("tools", false);
+  html("mouseNote", "Waiting for mouse capture…");
+  canvas.focus?.({ preventScroll: true });
+  if (locked()) {
+    confirmLock();
+    return;
+  }
+  if (typeof canvas.requestPointerLock !== "function") {
+    lockFailed(ticket, {
+      message: "Pointer lock is unavailable in this browser.",
+    });
+    return;
+  }
+  try {
+    // Synchronous call from a trusted click. Older browsers return void.
+    const request = canvas.requestPointerLock();
+    if (request?.then)
+      request.then(
+        () => {
+          if (ticket === attempt) confirmLock();
+        },
+        (error) => lockFailed(ticket, error),
+      );
+    if (locked()) confirmLock();
+    window.setTimeout?.(() => {
+      if (ticket !== attempt || mode !== "acquiring") return;
+      if (locked()) confirmLock();
+      else lockFailed(ticket);
+    }, 5000);
+  } catch (error) {
+    lockFailed(ticket, error);
+  }
+}
+document.onpointerlockerror = () => lockFailed(attempt);
+document.onpointerlockchange = () => {
+  if (locked()) {
+    if (mode === "acquiring") confirmLock();
+    else if (mode !== "play") document.exitPointerLock();
+  } else if (mode === "play") pause();
+};
+document.onvisibilitychange = () => {
+  if (document.hidden && (mode === "play" || mode === "acquiring")) pause();
+};
+$("modal").onclick = (e) => {
+  if (e.target === $("modal") && (mode === "pause" || mode === "unlocked"))
+    resume();
+};
+canvas.onclick = () => {
+  if (mode === "pause" || mode === "unlocked") resume();
+};
+function pause() {
+  menu("pause", "Paused", "<em>Floor " + pad(f.n) + " · " + f.name + "</em>", [
+    ["Resume & capture mouse", resume, true],
+    ["Field guide", guide],
+    ["Settings", settings],
+    [
+      "End expedition",
+      () =>
+        menu(
+          "confirm",
+          "Return to dust?",
+          "<p>Your current expedition will end.</p>",
+          [
+            ["Keep playing", resume],
+            [
+              "End expedition",
+              () => death("You surrendered to the labyrinth."),
+            ],
+          ],
+        ),
+    ],
+  ]);
+}
+function notify(msg, d = 3) {
+  html("alert", msg);
+  toast = d;
+}
+function start() {
+  tone(125, 38, 1.5, 0.12);
+  try {
+    view ??= $("world").getContext("webgl2")
+      ? renderer($("world"))
+      : software($("world"));
+  } catch (err) {
+    menu(
+      "error",
+      "WebGL unavailable",
+      "<p>Use a desktop browser with hardware acceleration enabled. Restart your browser after changing the setting.</p>",
+      [["Back", home]],
+    );
+    console.error(err);
+    return;
+  }
+  p = {
+    hideWeapon: !showWeapon,
+    hp: 100,
+    max: 100,
+    cap: 100,
+    raw: 0,
+    pure: 0,
+    shade: 0,
+    deep: 1,
+    kills: 0,
+    imp: 0,
+    errands: new Set(),
+    uses: 0,
+    seed: Math.floor(Math.random() * 1e8),
+    cleared: new Set(),
+    gifts: new Set(),
+    blessings: [],
+    regen: 0,
+    power: 1,
+    speed: 1,
+    armor: 0,
+    price: 10,
+    duration: 5,
+    step: 0,
+    elapsed: 0,
+    swing: 0,
+    cool: 0,
+    dodge: 0,
+    hit: 0,
+    combat: 0,
+  };
+  show("home", false);
+  show("hud", true);
+  resume();
+  enter(1);
+}
+$("play").onclick = start;
+const names = ["Hollow", "Briar imp", "Ash eater", "The Keeper"];
+function initEnemy(e) {
+  e.hp = e.max = Math.round([36, 25, 48, 180][e.type] * (1 + f.n * 0.055));
+  initFighter(e);
+}
+function enter(n) {
+  f = generate(p.seed, n);
+  if (!f.safe && p.shinki) f.stations = [];
+  Object.assign(p, f.spawn, {
+    yaw: 0,
+    pitch: 0,
+    y: 0,
+    vy: 0,
+    eye: 0,
+    reverse: 0,
+    lock: null,
+    deep: Math.max(p.deep, n),
+    impact: 0,
+    bursts: [],
+    callIn: 3.7,
+    pulseIn: 1.1,
+    discovery: false,
+    incoming: null,
+    swingSide: 1,
+    hit: 0,
+    damage: 0,
+    swing: 0,
+  });
+  if (p.deep > best) {
+    best = p.deep;
+    set("depth", best);
+  }
+  for (let e of f.enemies) initEnemy(e);
+  ambience();
+  view.build(f);
+  tone(145, 43, 0.8, 0.09);
+  html(
+    "floor",
+    "<small>FLOOR " +
+      pad(n) +
+      (p.cleared.has(n) ? " · CLEARED" : "") +
+      "</small><br>" +
+      f.name,
+  );
+  let msg =
+    n === 1
+      ? "Find the golden descent  ·  Q reveals the path for 8 max HP"
+      : f.safe
+        ? "Sanctuary  ·  Approach a stall to interact"
+        : p.cleared.has(n)
+          ? "Only shades remain"
+          : n % 5 === 4
+            ? "A Keeper guards the vessel recipe"
+            : "Find the golden descent";
+  if (!f.safe && !p.shinki && n >= 2)
+    msg = "Search the side paths for Shinki · Q reveals its bearing";
+  notify(msg, 5);
+  hud();
+  view.draw(f, p, time);
+  if (f.safe && !p.gifts.has(n)) blessing();
+}
+const gifts = [
+  ["Vitality · Heal 1% per second out of combat", () => (p.regen += 0.01)],
+  ["Swift foot · Move 12% faster", () => (p.speed += 0.12)],
+  ["Bloodlust · Deal 20% more damage", () => (p.power += 0.2)],
+  [
+    "Constitution · Gain 20 maximum HP",
+    () => {
+      p.hp += 20;
+      p.max += 20;
+      p.cap += 20;
+    },
+  ],
+  ["Patience · Extend sight by 1 second", () => p.duration++],
+  ["Iron skin · Reduce damage by 8%", () => (p.armor += 0.08)],
+  [
+    "Insight · Spend 1 less pure essence",
+    () => (p.price = Math.max(2, p.price - 1)),
+  ],
+];
+function blessing() {
+  let pool = gifts.filter((_, i) => i !== 6 || p.price > 2),
+    options = [];
+  while (options.length < 3)
+    options.push(pool.splice(Math.floor(f.r() * pool.length), 1)[0]);
+  menu(
+    "bless",
+    "Sanctuary " + pad(f.n),
+    "<p>Choose one blessing for the rest of this expedition.</p><em>" +
+      (f.n === 5
+        ? "“You remember descending. Do you remember entering?”"
+        : f.n === 10
+          ? "“Something below us wanted to see.”"
+          : "“The walls breathe in time with you.”") +
+      "</em>",
+    options.map(([title, fn]) => [
+      title,
+      () => {
+        p.gifts.add(f.n);
+        p.blessings.push(title.split(" ·")[0]);
+        fn();
+        resume();
+        notify(
+          "Jade · Shrine   /   Red · Arms   /   Gold · Monk   /   Violet · Travel",
+          7,
+        );
+      },
+    ]),
+  );
+}
+function stats() {
+  return rows([
+    ["Health", Math.ceil(p.hp) + " / " + p.max + "  (cap " + p.cap + ")"],
+    ["Corrupted", p.raw + " / " + (p.awake ? 400 : 150)],
+    ["Pure", p.pure + " / " + (p.awake ? 150 : 50)],
+    ["Shade", p.shade + " / " + (p.awake ? 150 : 50)],
+  ]);
+}
+function shrine() {
+  const here = nearby();
+  if (!here || !f.safe) return resume();
+  const shop = here.kind === "market";
+  const buy = (label, cost, fn) => [
+    label + " · " + cost + " corrupted",
+    p.raw >= cost
+      ? () => {
+          p.raw -= cost;
+          p.imp = Math.min(p.imp, p.raw);
+          fn();
+          shrine();
+        }
+      : null,
+  ];
+  let actions = [
+    ["Return to haven", resume, true],
+    buy("Purify 10 essence", 10, () => (p.pure += 10)),
+  ];
+  if (p.pure + 10 > (p.awake ? 150 : 50)) actions.pop();
+  if (p.max < p.cap)
+    actions.push([
+      "Restore 8 max HP · 5 pure",
+      p.pure >= 5
+        ? () => {
+            p.pure -= 5;
+            p.max = Math.min(p.cap, p.max + 8);
+            shrine();
+          }
+        : null,
+    ]);
+  if (p.hp < p.max)
+    actions.push(
+      buy("Heal 35 HP", 10, () => (p.hp = Math.min(p.max, p.hp + 35))),
+    );
+  if (!p.awake) actions.push(["Forge Hōhin", forge]);
+  if (!shop) return menu("shrine", "Purification shrine", stats(), actions);
+  actions = [["Leave stall", resume, true]];
+  if (!p.pistol)
+    actions.push(buy("Revolver", 35, () => (p.pistol = p.gun = true)));
+  if (!p.plate)
+    actions.push(
+      buy("Plate · 20% protection", 25, () => {
+        p.plate = true;
+        p.armor += 0.2;
+      }),
+    );
+  if (!p.blade) actions.push(buy("Tempered sword", 20, () => (p.blade = true)));
+
+  if (!p.shadeMail)
+    actions.push([
+      "Shade mail · Resist traps · 20 shade",
+      p.shade >= 20
+        ? () => {
+            p.shade -= 20;
+            p.shadeMail = true;
+            shrine();
+          }
+        : null,
+    ]);
+  menu(
+    "shrine",
+    "Arms merchant",
+    stats() + (actions.length === 1 ? "<p>You own every item here.</p>" : ""),
+    actions,
+  );
+}
+function monk() {
+  menu(
+    "monk",
+    "The blind monk",
+    "<p><em>“The roots are moving again. Bring me sixteen measures of unpurified briar imp essence. I can draw the thorns from your blood.”</em></p><p>Restore 40 health and receive 10 pure essence. Once per haven. Trade and purification spend other essence first.</p>" +
+      rows([["Briar imp essence", p.imp + " / 16"]]),
+    [
+      [
+        "Deliver essence",
+        p.imp >= 16 && p.pure + 10 <= (p.awake ? 150 : 50)
+          ? () => {
+              p.imp -= 16;
+              p.raw -= 16;
+              p.errands.add(f.n);
+              p.hp = Math.min(p.max, p.hp + 40);
+              p.pure += 10;
+              resume();
+              notify("Briar essence delivered · Restored vitality and 10 pure");
+            }
+          : null,
+      ],
+      ["Return", resume],
+    ],
+  );
+}
+function forge() {
+  menu(
+    "forge",
+    "Hōhin",
+    stats() +
+      "<p>" +
+      (p.recipe
+        ? "The Keeper left a pattern in your palm."
+        : "Defeat a Keeper on an uncleared floor ending in 4 or 9.") +
+      "<br>Requires Shinki, the Keeper’s heart, 30 shade, 40 pure and 75 corrupted essence. Revisit cleared floors for shade.</p>",
+    [
+      [
+        "Craft vessel",
+        p.shinki && p.recipe && p.shade >= 30 && p.raw >= 75 && p.pure >= 40
+          ? () => {
+              p.shade -= 30;
+              p.raw -= 75;
+              p.imp = Math.min(p.imp, p.raw);
+              p.pure -= 40;
+              p.awake = true;
+              tone(95, 700, 2);
+              menu(
+                "truth",
+                "Butsugen",
+                "<p>Every statue turns toward you. Above the stone, something opens its eye.</p><em>“I gave you eyes because I wished to see myself. Come home.”</em>",
+                [["Open your eyes", resume, true]],
+              );
+            }
+          : null,
+      ],
+      ["Back", shrine],
+    ],
+  );
+}
+function travel() {
+  if (!f.safe || nearby()?.kind !== "travel") return;
+  const stops = [...p.gifts]
+    .filter((n) => n !== f.n && n > 0 && n % 5 === 0 && n <= p.deep)
+    .sort((a, b) => a - b);
+  menu(
+    "travel",
+    "Waygate",
+    stops.length
+      ? "<p>Choose a sanctuary you have visited. Descend from there to revisit cleared floors for shade.</p>"
+      : "<p>This is your first sanctuary. Reach floor 10 to link the two waygates.</p>",
+    [
+      ["Back", resume],
+      ...stops.map((n) => [
+        "Sanctuary " + pad(n),
+        () => {
+          resume();
+          enter(n);
+        },
+      ]),
+    ],
+  );
+}
+function pack() {
+  menu(
+    "pack",
+    p.awake ? "Hōhin" : p.shinki ? "Shinki" : "Unbound",
+    stats() +
+      rows([
+        [
+          "Weapon",
+          p.gun ? "Revolver" : p.blade ? "Tempered sword" : "Rusty sword",
+        ],
+        ["Protection", Math.round(Math.min(0.8, p.armor) * 100) + "%"],
+        ["Shade mail", p.shadeMail ? "Equipped · trap resist" : "None"],
+        ["Keeper recipe", p.recipe ? "Known" : "Unknown"],
+      ]) +
+      "<p>" +
+      (p.blessings.join(" · ") || "No blessings yet") +
+      "</p>",
+    [["Return", resume, true]],
+  );
+}
+function death(cause) {
+  tone(110, 25, 1.8, 0.12);
+  menu(
+    "dead",
+    "The eye closes",
+    "<em>" +
+      cause +
+      "</em><p></p>" +
+      rows([
+        ["Deepest floor", pad(p.deep)],
+        ["Personal best", pad(best)],
+        [
+          "Time survived",
+          Math.floor(p.elapsed / 60) + "m " + Math.floor(p.elapsed % 60) + "s",
+        ],
+        ["Slain", p.kills],
+        ["Divine sight", p.uses + " uses"],
+      ]),
+    [
+      ["Descend again", start, true],
+      ["Main menu", home],
+    ],
+  );
+}
+function eye() {
+  if (f.safe) return notify("Sight rests in the sanctuary", 1.2);
+  if (p.eye > 0) return notify("Eye already open · No additional cost", 1.15);
+  if (p.shinki && p.pure >= p.price) {
+    p.pure -= p.price;
+    p.lastCost = "−" + p.price + " pure";
+  } else if (p.max > 8) {
+    p.max -= 8;
+    p.hp = Math.min(p.max, p.hp);
+    p.lastCost = "−8 max HP";
+  } else return notify("Not enough life to sacrifice");
+  notify(p.lastCost, 1.4);
+  p.uses++;
+  p.eye = p.duration;
+  tone(230, 820, 1, 0.035);
+}
+function hurt(d, cause, source) {
+  if (p.hit > 0 || p.dodge > 1.05 || mode !== "play") return;
+  p.hp -= Math.ceil(d * (1 - Math.min(0.8, p.armor)));
+  p.incoming = source ? Math.atan2(source.x - p.x, p.z - source.z) : null;
+  p.hit = 0.48;
+  p.combat = 6;
+  tone(100, 26, 0.32, 0.11, "triangle");
+  if (p.hp <= 0) death(cause);
+}
+function target() {
+  let best = null,
+    val = -Infinity;
+  for (let e of f.enemies) {
+    const d = dist(p, e),
+      dot =
+        d < 0.55
+          ? 1
+          : ((e.x - p.x) * Math.sin(p.yaw) - (e.z - p.z) * Math.cos(p.yaw)) /
+            (d || 1);
+    if (d > (p.gun ? 19 : 3.3) || dot < 0.34 || !f.visible(p, e)) continue;
+    if (dot - d * 0.027 > val) {
+      best = e;
+      val = dot - d * 0.027;
+    }
+  }
+  return best;
+}
+function attack(e) {
+  p.cool = p.gun ? 0.56 : 0.42;
+  p.swing = 1;
+  p.swingSide *= -1;
+  if (sound)
+    foley(
+      ctx,
+      p.gun ? 3800 : 2140,
+      p.gun ? 115 : 540,
+      p.gun ? 0.41 : 0.22,
+      p.gun ? 0.46 : 0.14,
+    );
+  tone(p.gun ? 190 : 390, 40, 0.16, 0.055, "triangle");
+  if (!e) return;
+  p.combat = 5;
+  const damage = (p.gun ? 34 : p.blade ? 32 : 21) * p.power;
+  p.impact = 0.39;
+  p.damage = Math.ceil(Math.min(damage, e.hp));
+  e.hp -= damage;
+  p.lethal = e.hp <= 0;
+  tone(p.lethal ? 109 : 278, 46, 0.19, 0.075, "triangle");
+  if (!p.gun) tone(1476, 380, 0.115, 0.021, "sine");
+  burst(e, p.lethal ? "kill" : "hit");
+  if (!p.lethal) stagger(e, p, move);
+  if (sound) foley(ctx, 3100, 255, 0.28, 0.28, direction(p, e), 0.82);
+  if (e.hp > 0) return;
+  e.mesh?.removeFromParent();
+  f.enemies.splice(f.enemies.indexOf(e), 1);
+  p.kills++;
+  let shade = p.cleared.has(f.n) || e.summon,
+    amount = [10, 8, 14, 35][e.type];
+  if (!shade && e.type === 1 && p.shinki)
+    p.imp += Math.min(amount, Math.max(0, (p.awake ? 400 : 150) - p.raw));
+  if (shade) p.shade = Math.min(p.awake ? 150 : 50, p.shade + amount);
+  else if (p.shinki) p.raw = Math.min(p.awake ? 400 : 150, p.raw + amount);
+  if (e.type === 3 && !shade) {
+    p.recipe = true;
+    notify("Keeper’s heart  ·  Hōhin recipe learned");
+  } else
+    notify(
+      shade
+        ? "Shade harvested"
+        : p.shinki
+          ? "Corrupted essence harvested"
+          : "No vessel  ·  Essence lost",
+      1.1,
+    );
+  if (p.lock && !f.enemies.some((v) => v.summon)) {
+    p.lock = null;
+    notify("The seal breaks");
+  }
+}
+function trip(t) {
+  t.used = true;
+  tone(180, 32, 0.58, 0.09, "sawtooth");
+  if (t.type === 0) {
+    notify("Spikes");
+    hurt(p.shadeMail ? 7 : 17, "Caught on hidden spikes.");
+  }
+  if (t.type === 1) {
+    p.reverse = 9;
+    notify("Reversal array  ·  Controls shifted");
+  }
+  if (t.type === 2) {
+    p.lock = t;
+    notify("Slaughter array  ·  Kill the three shades");
+    for (let i = 0; i < 3; i++) {
+      let e = {
+        x: t.x + Math.cos(i * 2.094) * 1.56,
+        z: t.z + Math.sin(i * 2.094) * 1.56,
+        type: 1,
+        summon: true,
+      };
+      initEnemy(e);
+      view.spawn(e);
+      f.enemies.push(e);
+    }
+  }
+  if (t.type === 3) {
+    notify("False descent  ·  The labyrinth deceives you");
+    hurt(p.shadeMail ? 5 : 12, "Lost to a false descent.");
+  }
+  if (t.type === 4) {
+    Object.assign(p, f.spawn);
+
+    notify("Bewildering array  ·  Back where you began");
+  }
+}
+function nearby() {
+  return f.stations.find((s) => dist(s, p) < (s.kind === "relic" ? 2.6 : 3.3));
+}
+function witness() {
+  if (dist(p, f.exit) < 2.55 || p.lock || p.combat) return;
+  return f.statues.find((o) => {
+    const d = dist(p, o);
+    return (
+      d < 3.2 &&
+      d > 0.8 &&
+      (o.x - p.x) * Math.sin(p.yaw) - (o.z - p.z) * Math.cos(p.yaw) >
+        0.67 * d &&
+      f.visible(p, o)
+    );
+  });
+}
+function interact() {
+  if (p.lock) return notify("Break the seal first");
+  const obj = nearby();
+  if (obj) {
+    switch (obj.kind) {
+      case "relic":
+        p.shinki = true;
+        p.pure = 20;
+        obj.open = true;
+        if (obj.mesh) obj.mesh.visible = false;
+        f.stations = [];
+        tone(315, 1200, 0.65);
+        return notify("Shinki recovered · +20 pure · Two charges of sight", 4);
+      case "monk":
+        return p.errands.has(f.n) ? notify("The monk bows in thanks") : monk();
+      case "travel":
+        return travel();
+      default:
+        return shrine();
+    }
+  }
+  if (witness()) {
+    tone(96, 39, 0.88, 0.085);
+    if (sound) foley(ctx, 480, 98, 1.42, 0.21);
+    return notify(
+      p.awake
+        ? "Its pulse stumbles when you hold your breath."
+        : f.n === 1
+          ? "The stone is warm beneath its blindfold."
+          : f.n === 2
+            ? "Pollen clings to the stone. Two wet streaks run down its face."
+            : "A second heartbeat answers yours.",
+      3.5,
+    );
+  }
+  if (dist(p, f.exit) < 2.55) {
+    p.cleared.add(f.n);
+    enter(f.n + 1);
+  } else
+    notify(
+      f.safe ? "Walk up to a stall" : "Seek the golden double chevron",
+      1.6,
+    );
+}
+function move(o, x, z) {
+  function blocked(x, z) {
+    if (f.solid(x, z)) return true;
+    if (o !== p) return false;
+    return f.stations.some(
+      (s) =>
+        Math.abs(x - s.x) < (s.kind === "relic" ? 1 : 1.9) &&
+        Math.abs(z - s.z) < (s.kind === "relic" ? 0.75 : 1.25),
+    );
+  }
+  if (!blocked(o.x + x, o.z)) o.x += x;
+  if (!blocked(o.x, o.z + z)) o.z += z;
+}
+const held = (k) => (keys[k] ? 1 : 0);
+function tick(dt) {
+  p.elapsed += dt;
+  for (const b of p.bursts) b.age += dt;
+  p.bursts = p.bursts.filter((b) => b.age < b.life);
+  breathe(dt);
+  toast -= dt;
+  if (toast <= 0) html("alert", "");
+  for (let k of ["eye", "cool", "dodge", "hit", "combat", "reverse"])
+    p[k] = Math.max(0, p[k] - dt);
+  if (p.combat === 0 && p.regen)
+    p.hp = Math.min(p.max, p.hp + p.max * dt * p.regen);
+  p.swing = Math.max(0, p.swing - dt * 3.7);
+  let delta = dt * (p.eye ? (p.awake ? 0.5 : 0.7) : 1);
+  time += delta;
+  p.impact = Math.max(0, p.impact - dt);
+
+  let a = held("KeyW") - held("KeyS"),
+    b = held("KeyD") - held("KeyA");
+  if (p.reverse) [a, b] = [-b, a];
+  let dodge = p.dodge > 1.05;
+  if (dodge && !a && !b) a = -1;
+  const speed =
+    ((dodge ? 13 : keys.ShiftLeft ? 6.6 : 4.2) * Math.min(2, p.speed) * dt) /
+    Math.max(1, Math.hypot(a, b));
+  let prev = { x: p.x, z: p.z },
+    sin = Math.sin(p.yaw),
+    cos = Math.cos(p.yaw);
+  move(p, (sin * a + cos * b) * speed, (-cos * a + sin * b) * speed);
+  if (p.lock && dist(p, p.lock) > 2.8) Object.assign(p, prev);
+  const lastFoot = Math.floor(p.step / 3.3);
+  p.step += dist(prev, p) * 2;
+  if (!p.y && lastFoot !== Math.floor(p.step / 3.3)) {
+    tone(f.kind === 1 ? 77 : 133, 42, 0.095, 0.028, "triangle");
+    if (sound) {
+      const side = lastFoot % 2 ? 0.21 : -0.21;
+      foley(ctx, [460, 1760, 840, 575][f.kind], 142, 0.16, 0.095, side);
+      foley(
+        ctx,
+        f.kind === 1 ? 3800 : 2450,
+        860,
+        f.kind === 1 ? 0.29 : 0.14,
+        0.033,
+        -side,
+        1,
+        0.047,
+      );
+    }
+  }
+  const wasAirborne = p.y > 0;
+  p.vy -= 18 * dt;
+  p.y = Math.max(0, p.y + p.vy * dt);
+  if (!p.y) {
+    if (wasAirborne && sound) foley(ctx, 410, 68, 0.29, 0.24);
+    p.vy = 0;
+  }
+  if (held(p.reverse ? "Space" : "Mouse") || keys.KeyF) {
+    if (!p.cool) attack(target());
+  }
+  if (!p.lock)
+    for (let t of f.traps)
+      if (!t.used && dist(p, t) < 1.18 && p.y < 0.45) {
+        trip(t);
+        break;
+      }
+  if (mode !== "play") return;
+  for (let e of f.enemies) {
+    if (mode !== "play") break;
+    e.flash = Math.max(0, e.flash - dt);
+    fight(e, f, p, delta, move, monsterHit, monsterCue);
+  }
+}
+function monsterHit(d, e) {
+  hurt(d, "Slain by " + names[e.type] + ".", e);
+}
+function monsterCue(event, e) {
+  if (sound && f.visible(e, p)) creatureSound(ctx, p, e, event);
+  if ((event === "strike" && e.type >= 2) || event === "land") burst(e, "dust");
+}
+function burst(e, type) {
+  const y = type === "dust" ? 0.07 : [1.45, 0.77, 1.47, 1.7][e.type];
+  p.bursts.push({
+    x: e.x,
+    z: e.z,
+    y,
+    type,
+    age: 0,
+    life: type === "kill" ? 0.68 : 0.34,
+  });
+  if (p.bursts.length > 10) p.bursts.shift();
+}
+function breathe(dt) {
+  // A glimpse when turning back, never a change to the player's camera.
+  for (const o of f.statues) {
+    const d = dist(o, p);
+    if (d > 14) continue;
+    const unseen =
+      (o.x - p.x) * Math.sin(p.yaw) - (o.z - p.z) * Math.cos(p.yaw) < -0.14 * d;
+    if (unseen || p.awake) o.yaw = Math.atan2(p.x - o.x, p.z - o.z);
+    if (
+      !p.discovery &&
+      p.awake &&
+      !unseen &&
+      d < 6 &&
+      f.visible(p, o) &&
+      toast <= 0
+    ) {
+      p.discovery = true;
+      notify("The blindfolds were eyelids.", 3.4);
+    }
+  }
+  if (!sound) return;
+  const low = p.hp < p.max * 0.32;
+  p.pulseIn -= dt;
+  if (p.pulseIn <= 0 && !f.safe && (low || p.eye || witness())) {
+    p.pulseIn = low ? 0.81 : p.eye ? 1.42 : 2.06;
+    tone(87, 33, 0.19, low ? 0.093 : 0.061);
+    foley(ctx, 132, 63, 0.26, 0.22, 0, 1, 0.18);
+  }
+  p.callIn -= dt;
+  if (p.callIn > 0) return;
+  p.callIn = 5 + Math.random() * 5;
+  if (f.safe) {
+    const pan = direction(p, f.stations[0]);
+    foley(ctx, 1420, 560, 1.14, 0.046, pan, 2.3);
+    tone(892, 879, 1.89, 0.01);
+    tone(1791, 1770, 1.25, 0.004);
+  } else {
+    const distant = f.enemies
+      .filter((e) => dist(e, p) > 5 && dist(e, p) < 24)
+      .sort((a, b) => dist(a, p) - dist(b, p))[0];
+    if (distant) creatureSound(ctx, p, distant, "call");
+  }
+}
+function hud() {
+  const active = p.eye > 0,
+    e = target(),
+    near = dist(p, f.exit) < 2.55;
+  const hpKey = [Math.ceil(p.hp), p.max, p.cap].join("-");
+  if ($("life").dataset.hp !== hpKey) {
+    $("life").dataset.hp = hpKey;
+    html(
+      "life",
+      "<small>VITALITY</small>　" +
+        Math.max(0, Math.ceil(p.hp)) +
+        " / " +
+        p.max +
+        '<div id="bar"><div style="width:' +
+        Math.max(0, Math.ceil((p.hp / p.cap) * 100)) +
+        '%"></div></div>',
+    );
+  }
+  html(
+    "vessel",
+    p.shinki
+      ? (p.awake ? "Hōhin" : "Shinki") +
+          "<br><small>" +
+          p.raw +
+          " corrupted · " +
+          p.pure +
+          " pure</small>"
+      : "",
+  );
+  html(
+    "target",
+    e
+      ? names[e.type] +
+          " · " +
+          Math.ceil(e.hp) +
+          " HP" +
+          (e.stun
+            ? " · Staggered"
+            : e.casting
+              ? " · " + (e.follow ? "Outer ring" : moves[e.type].name)
+              : "") +
+          '<span class="poise"><i style="width:' +
+          Math.ceil((100 * e.hp) / e.max) +
+          '%"></i></span>'
+      : "",
+  );
+  html(
+    "hitText",
+    p.impact ? (p.lethal ? "Slain · " : "") + "−" + p.damage : "",
+  );
+  $("hitText").style.opacity = Math.min(1, p.impact * 6);
+  $("hitText").style.marginTop = -(0.39 - p.impact) * 61 + "px";
+  $("hitText").style.color = p.lethal ? "#ffbd69" : "#fff0cc";
+  $("incoming").style.opacity = p.incoming != null ? Math.min(1, p.hit * 3) : 0;
+  $("incoming").style.transform =
+    "translate(-50%,-50%) rotate(" + ((p.incoming ?? 0) - p.yaw) + "rad)";
+  let threat,
+    soonest = Infinity;
+  for (const attacker of f.enemies) {
+    if (!attacker.casting) continue;
+    const remaining =
+      (1 - attacker.wind) *
+      (attacker.follow ? 0.64 : moves[attacker.type].prepare);
+    if (remaining < soonest && f.visible(p, attacker)) {
+      soonest = remaining;
+      threat = attacker;
+    }
+  }
+  html(
+    "threat",
+    threat
+      ? [
+          "Rake · Back away",
+          "Pounce · Sidestep",
+          "Quake · Jump",
+          threat.follow ? "Outer ring · Move inside" : "Judgment · Move out",
+        ][threat.type]
+      : "",
+  );
+  if (threat)
+    $("threat").style.setProperty("--wind", Math.ceil(threat.wind * 100) + "%");
+  html("cross", p.impact ? "✦" : e ? "⊹" : "◇");
+  $("cross").style.color = p.impact ? "#ffd471" : e ? "#ff9972" : "#fff4df";
+  const chest = f.stations.find((x) => x.kind === "relic");
+  if (active && chest) {
+    const angle = Math.atan2(chest.x - p.x, p.z - chest.z) - p.yaw;
+    html(
+      "bearing",
+      ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
+        ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8
+      ] +
+        " Shinki · " +
+        Math.ceil(dist(chest, p)) +
+        " m",
+    );
+  } else html("bearing", "");
+  html(
+    "weapon",
+    (p.gun ? "REVOLVER" : p.blade ? "TEMPERED SWORD" : "RUSTY SWORD") +
+      "<br><small>Tab · Pack</small>",
+  );
+  const stall = nearby();
+  html(
+    "prompt",
+    witness() && !stall
+      ? "E　Examine the effigy"
+      : stall
+        ? "E　" + stall.label
+        : p.lock
+          ? "Slay the bound shades"
+          : near
+            ? "E　 Descend to floor " + pad(f.n + 1)
+            : f.safe
+              ? "Approach a stall · E to interact"
+              : p.reverse
+                ? "Reversed " +
+                  Math.ceil(p.reverse) +
+                  "s · A forward / D back / W right / S left · Space attack · Click jump"
+                : p.elapsed < 9
+                  ? "WASD move　·　Mouse look　·　Hold click to attack　·　E descend"
+                  : "",
+  );
+  let hint = "";
+  if (active) {
+    let to = f.route(p)[1] || f.exit,
+      angle = Math.atan2(to.x - p.x, p.z - to.z) - p.yaw;
+    hint =
+      ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
+        ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8
+      ] +
+      " " +
+      Math.max(0.1, p.eye).toFixed(1) +
+      "s · " +
+      p.lastCost;
+  }
+  html(
+    "vision",
+    f.safe
+      ? "Safe ground"
+      : "[Q] " +
+          (p.awake ? "BUTSUGEN" : "EGEN") +
+          " · " +
+          (hint || (p.pure >= p.price ? p.price + " pure" : "8 max HP")),
+  );
+  $("world").style.filter = active
+    ? "saturate(.72) contrast(1.18) brightness(1.26)"
+    : "";
+  $("hud").dataset.eye = active ? "on" : "off";
+  $("life").style.color = p.hit ? "#ff755c" : "";
+  $("injury").style.opacity = p.hit ? Math.min(0.8, p.hit * 2) : 0;
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.25, (now - last) / 1000);
+  last = now;
+  if (mode !== "play") return;
+  if (!locked()) return pause();
+  for (let rem = dt; rem > 0 && mode === "play"; rem -= 0.035)
+    tick(Math.min(0.035, rem));
+  if (mode === "play") {
+    view.draw(f, p, time);
+    hud();
+  }
+}
+requestAnimationFrame(frame);
+function jump() {
+  if (!p.y) p.vy = 6.3;
+}
+window.onkeydown = (e) => {
+  if (e.code === "Escape") {
+    if (e.repeat) return;
+    if (
+      [
+        "play",
+        "acquiring",
+        "unlocked",
+        "pack",
+        "shrine",
+        "monk",
+        "forge",
+        "travel",
+      ].includes(mode)
+    )
+      pause();
+    else if (["guide", "settings", "bestiary"].includes(mode))
+      $("panel").lastChild.click();
+    return;
+  }
+  if (mode !== "play") {
+    if (mode === "pack" && e.code === "Tab") {
+      if (e.repeat) return;
+      e.preventDefault();
+      resume();
+    }
+    return;
+  }
+  if (!locked()) return pause();
+  if (["Space", "Tab"].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.repeat) return;
+  switch (e.code) {
+    case "KeyV":
+      toggleWeapon();
+      break;
+    case "KeyE":
+      interact();
+      break;
+    case "KeyQ":
+      eye();
+      break;
+    case "Space":
+      if (!p.reverse) jump();
+      break;
+    case "Tab":
+      pack();
+      break;
+    case "Digit1":
+      p.gun = false;
+      break;
+    case "Digit2":
+      if (p.pistol) p.gun = true;
+      break;
+  }
+};
+window.onkeyup = (e) => (keys[e.code] = false);
+window.onblur = () => {
+  if (mode === "play" || mode === "acquiring") pause();
+};
+canvas.oncontextmenu = (e) => e.preventDefault();
+canvas.onmousedown = (e) => {
+  if (mode !== "play" || !locked()) return;
+  if (e.button === 0) {
+    keys.Mouse = true;
+    if (p.reverse) jump();
+  }
+  if (e.button === 2 && !p.dodge) p.dodge = 1.25;
+};
+window.onmouseup = (e) => {
+  if (e.button === 0) keys.Mouse = false;
+};
+document.onmousemove = ({ movementX: dx, movementY: dy }) => {
+  if (
+    mode !== "play" ||
+    !locked() ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy)
+  )
+    return;
+  const radiansPerCount = sensitivity * 0.0001;
+  p.yaw += dx * radiansPerCount;
+  p.pitch = Math.max(-1.27, Math.min(1.27, p.pitch - dy * radiansPerCount));
+};
