@@ -51,3 +51,55 @@ assert.deepEqual(village.route({ x: 12, z: 36 }).slice(1, 3), [
   { x: 20, z: 36 },
 ]);
 console.log("Village door, sight lines, trap spacing and density passed");
+let rare = 0,
+  keeps = 0;
+const widths = new Set();
+for (let seed = 0; seed < 90; seed++) {
+  for (const n of [1, 2, 3, 4, 6, 8, 9]) {
+    const f = generate(seed, n);
+    assert(
+      f.enemies.every((o) =>
+        o.type === 3 ? n % 5 === 4 : f.residents.includes(o.type),
+      ),
+    );
+    if (f.kind === 1) {
+      assert(f.size >= 23 && f.queue.length > 0.8 * (f.size - 2) ** 2);
+      assert(f.enemies.filter((o) => o.type === 1).length >= 2);
+      assert(f.enemies.every((o) => dist(o, f.spawn) > 12));
+      if (n === 2) widths.add(f.size);
+    }
+    if (f.kind !== 0) assert.equal(f.statues.length, 0);
+    else if (n === 1) assert.equal(f.statues.length, 1);
+    else {
+      keeps++;
+      rare += f.statues.length;
+      assert(f.statues.length <= 1);
+    }
+  }
+}
+assert(widths.size >= 2 && rare > 0 && rare < keeps * 0.6);
+for (const seed of [0, 345, 99999999]) {
+  for (const n of [1, 2, 5, 7, 49]) {
+    const a = generate(seed, n),
+      b = generate(seed, n);
+    for (const key of [
+      "grid",
+      "statues",
+      "stations",
+      "traps",
+      "exit",
+      "enemies",
+    ])
+      assert.deepEqual(a[key], b[key]);
+    for (let i = 0; i < 100; i++) a.r();
+    assert.equal(a.blessingRoll(), b.blessingRoll());
+  }
+}
+console.log(
+  "Map codes reproduce layouts and encounters. Field widths",
+  Array.from(widths, (x) => (x - 2) * 4),
+  "metres. Later Keep sightings",
+  rare,
+  "of",
+  keeps,
+);

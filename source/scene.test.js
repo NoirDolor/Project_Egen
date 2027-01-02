@@ -15,12 +15,15 @@ import { generate } from "./labyrinth.js";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
-let checked = 0;
+let checked = 0,
+  revealed;
 class Check {
   setSize() {}
   clearDepth() {}
   render(scene, camera) {
     scene.updateMatrixWorld();
+    const sky = scene.getObjectByName("butsugen");
+    if (sky) revealed = sky.visible;
     scene.traverse((obj) => {
       assert(obj.matrixWorld.elements.every(Number.isFinite));
       if (obj.isMesh) {
@@ -111,6 +114,24 @@ for (let n of [1, 2, 3, 4, 5, 7, 21]) {
     },
     3,
   );
+  assert.equal(revealed, f.kind === 1);
+  if (f.kind === 1) {
+    for (const awake of [false, undefined, true]) {
+      const hero = {
+        ...f.spawn,
+        awake,
+        eye: 3,
+        step: 0,
+        pitch: 0,
+        y: 0,
+        yaw: 0,
+        bursts: [],
+        swing: 0,
+      };
+      view.draw(f, hero, 3.5);
+      assert.equal(revealed, awake === true);
+    }
+  }
   assert(f.traps.every((t) => t.mesh.visible));
   if (f.traps.length) f.traps[0].used = true;
   view.draw(
@@ -164,6 +185,7 @@ for (let n of [1, 2, 3, 4, 5, 7, 21]) {
     },
     5,
   );
+  assert.equal(revealed, false);
   assert(f.traps.every((t) => !t.mesh.visible));
   for (const t of f.traps) {
     assert.equal(t.device.visible, false);
@@ -195,7 +217,16 @@ for (let n of [1, 2, 3, 4, 5, 7, 21]) {
     view.draw(f, player, 6.2);
     assert(!t.device.visible);
   }
-  if (f.stations[0]?.mesh) {
+  if (f.safe) {
+    const [shrine, market, monk, gate] = f.stations;
+    assert(
+      shrine.mesh.getObjectByName("drop") &&
+        monk.mesh.getObjectByName("torso") &&
+        gate.mesh.getObjectByName("wheel"),
+    );
+    assert.equal(market.art, undefined);
+  }
+  if (f.stations[0]?.kind === "relic") {
     f.stations[0].open = true;
     const chest = f.stations[0];
     f.stations = [];

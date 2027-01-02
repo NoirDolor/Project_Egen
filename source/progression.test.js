@@ -13,18 +13,34 @@ import {
   lane,
   namesOfTraps,
 } from "./hazards.js";
-import { moves, initFighter, stagger, fight } from "./combat.js";
+import {
+  moveFor,
+  advanceShots,
+  weapons,
+  weaponFor,
+  resolveHit,
+  vitality,
+  nextPulse,
+  escalate,
+  moves,
+  initFighter,
+  stagger,
+  fight,
+} from "./combat.js";
 import { foley, direction, creatureSound } from "./soundscape.js";
 // Run game logic against stubbed UI, sound and renderer surfaces.
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
-import { generate, dist } from "./labyrinth.js";
+import { random, generate, dist } from "./labyrinth.js";
 const elements = {};
 function element() {
   return {
     style: { setProperty() {} },
     dataset: {},
+    getBoundingClientRect() {
+      return { right: 1240, bottom: 104, width: 246 };
+    },
     setAttribute() {},
     insertAdjacentHTML() {},
     append() {},
@@ -51,7 +67,10 @@ runInNewContext(
     `
 let count=0
 canvas.requestPointerLock=()=>{count++;document.pointerLockElement=canvas;document.onpointerlockchange()}
+settings()
+elements.seed.oninput({target:{value:"00000345"}})
 start()
+assert.equal(p.seed,345);assert.equal(mapCode(),"00000345")
 assert.equal(mode,'play');assert(locked());assert.equal(count,1)
 const bag=f.relics.find(o=>o.id==="pack")
 assert(bag&&!landmark())
@@ -91,6 +110,8 @@ interact(); assert(!p.shinki)
 Object.assign(p,{x:f.stations[0].x,z:f.stations[0].z+2})
 interact();assert(p.shinki);assert.equal(p.pure,20);assert.equal(f.stations.length,0)
 interact();assert.equal(p.pure,20)
+hud();assert(elements.vessel.innerHTML.includes("Pure 20 / 50")&&elements.vessel.innerHTML.includes("width:40%"))
+assert(elements.vessel.innerHTML.includes("Shade")&&elements.vessel.innerHTML.includes("Corrupted"))
 eye();assert.equal(p.pure,10);assert.equal(p.max,92)
 eye();assert.equal(p.pure,10);assert.equal(p.uses,2)
 p.eye=0;eye();assert.equal(p.pure,0);assert.equal(p.max,92)
@@ -187,6 +208,7 @@ actions[1][1]()
 assert(f.safe&&f.n===5)
 forge();actions[0][1]()
 assert(p.awake);assert.equal(p.pure,10)
+hud();assert(elements.vessel.innerHTML.includes("Hōhin") && elements.vessel.innerHTML.includes("Pure 10 / 150"))
 start();assert.equal(f.n,1);assert.equal(p.hp,100);assert(!p.awake)
 p.seed=345
 enter(2)
@@ -209,6 +231,9 @@ assert(!target())
 assert.equal(p.kills,6)
 assert.equal(p.shade,50)
 assert.equal(p.lastStrike.gain,6)
+p.harvests.at(-1).age=.48;hud()
+assert(elements.wisps.innerHTML.includes("#8fdaff"))
+assert.equal(elements.harvest.innerHTML,"+6 shade")
 const defeated=p.fallen.at(-1)
 attack(defeated)
 assert.equal(p.kills,6)
@@ -219,32 +244,43 @@ function specimen(type,z=2.47){
  const o={type,x:p.x,z:p.z-z}
  initEnemy(o);f.enemies=[o];o.casting=true;o.wind=.6;o.aim=0;return o
 }
+p.roll=()=>.99
 let dummy=specimen(0)
 assert.equal(target(),dummy)
 attack(dummy);hud()
-assert.equal(p.cool,.42);assert.equal(dummy.hp,dummy.max-21)
+assert.equal(p.cool,.42);assert.equal(dummy.hp,dummy.max-18)
 assert(!dummy.casting&&p.lastStrike.cancel&&!p.lastStrike.brace)
 assert(elements.hitText.innerHTML.includes("Interrupted"))
-attack(dummy)
+attack(dummy);assert(!p.lethal);attack(dummy)
 assert(p.lethal&&!p.lastStrike.gain&&p.kills===1)
 assert(!target())
 p.shinki=true;p.raw=148;p.blade=true
 dummy=specimen(2)
 attack(dummy);hud()
-assert.equal(dummy.hp,dummy.max-32)
+assert.equal(dummy.hp,dummy.max-42)
 assert(p.lastStrike.brace&&dummy.casting&&dummy.wind===.6)
 assert(elements.hitText.innerHTML.includes("Braced"))
 attack(dummy)
 assert.equal(p.raw,150);assert.equal(p.lastStrike.gain,2)
-assert(elements.alert.innerHTML.includes("+2 corrupted"))
+hud()
+assert.equal(elements.harvest.innerHTML,"+2 corrupted")
+assert.equal(p.harvests.length,1)
+assert.equal(elements.wisps.innerHTML,"") // brief wind-up before the trail
+p.harvests[0].age=.48;hud()
+assert(elements.wisps.innerHTML.includes("#e794ff")&&!elements.wisps.innerHTML.includes("NaN"))
+p.reduced=true;hud();assert.equal(elements.wisps.innerHTML,"");p.reduced=false
 p.gun=true;dummy=specimen(1,3.81)
 attack(target());hud()
-assert.equal(p.cool,.56);assert(p.lethal);assert(p.lastStrike.gun)
+assert.equal(p.cool,.64);assert(!p.lethal&&p.guarded);assert(p.lastStrike.gun)
+assert(elements.hitText.innerHTML.includes("Guard"))
+attack(dummy);assert(p.lethal)
 assert.equal(p.lastStrike.gain,0);assert.equal(p.raw,150)
 assert(elements.alert.innerHTML.includes("Vessel full"))
+assert.equal(p.harvests.length,1)
 for(let i=0;i<50;i++)tick(.03)
 assert.equal(p.fallen.length+p.contacts.length,0)
 assert(!p.impact&&!p.swing)
+tick(.2);hud();assert.equal(p.harvests.length,0);assert.equal(elements.harvest.innerHTML,"")
 console.log("Actual hit outcomes, partial harvest, full vessel, immediate seal release and duplicate loot prevention passed")
 enter(7)
 assert.equal(mode,"play");assert(!p.gifts.has(7))
@@ -295,6 +331,29 @@ for(const type of [0,3]){
  }
 }
 console.log("Ruined shrine, village investigation, exit route, pressure plates and delayed damage passed")
+start();p.shinki=true;p.gifts.add(5);p.gifts.add(10);enter(5);p.raw=150
+const monkNpc=f.stations.find(s=>s.kind==="monk")
+const mx=monkNpc.x;tick(.2);assert.notEqual(monkNpc.x,mx)
+Object.assign(p,{x:monkNpc.x,z:monkNpc.z+2})
+const stop=monkNpc.x;tick(.25);assert.equal(monkNpc.x,stop)
+interact();assert.equal(mode,"monk");resume()
+const shopAction=(prefix)=>actions.find(a=>a[0].startsWith(prefix))
+const visit=(kind)=>{const v=f.stations.find(s=>s.kind===kind); Object.assign(p,{x:v.x,z:v.z+2});interact()}
+visit("market")
+assert(!shopAction("Revolver")[1]);assert(!shopAction("Purify"))
+shopAction("Temper sword")[1]();assert(p.blade&&!p.gun);assert.equal(p.raw,55)
+assert(elements.vessel.innerHTML.includes("55"));assert(!shopAction("Temper sword"))
+resume();visit("shrine")
+assert(!shopAction("Revolver"))
+shopAction("Purify")[1]();assert.equal(p.raw,45);assert.equal(p.pure,10)
+resume();enter(10);p.raw=144;visit("market");assert(!shopAction("Revolver")[1])
+p.raw=145;shrine();shopAction("Revolver")[1]();assert.equal(p.raw,0);assert(p.gun&&p.pistol)
+resume();enter(11);p.roll=()=>0;const fragile=specimen(1);attack(fragile);hud()
+assert(p.lethal&&p.critical&&elements.hitText.innerHTML.includes("CRIT"))
+p.shots.push({});enter(5);assert.equal(p.shots.length,0)
+for(let i=0;i<80;i++)tick(.1)
+assert.equal(f.age,0);assert.equal(f.enemies.length,0)
+console.log("Roaming monk, separate purification and arms, prices, unlocks, critical kills and transition cleanup passed")
 `,
   {
     contact,
@@ -313,6 +372,15 @@ console.log("Ruined shrine, village investigation, exit route, pressure plates a
     updateTraps,
     delay,
     radius,
+    moveFor,
+    advanceShots,
+    weapons,
+    weaponFor,
+    resolveHit,
+    vitality,
+    nextPulse,
+    escalate,
+    random,
     moves,
     initFighter,
     stagger,
@@ -329,6 +397,7 @@ console.log("Ruined shrine, village investigation, exit route, pressure plates a
     performance,
     window: {},
     innerWidth: 1280,
+    innerHeight: 720,
     requestAnimationFrame() {},
     renderer: () => mock,
   },

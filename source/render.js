@@ -22,6 +22,7 @@ const cube = new T.BoxGeometry(),
   cone = new T.ConeGeometry(0.5, 1, 7),
   hoop = new T.TorusGeometry(1, 0.034, 5, 36),
   orb = new T.IcosahedronGeometry(0.5, 1);
+const wind = { value: 0 };
 const mats = new Map();
 function texture(kind) {
   const c = document.createElement("canvas");
@@ -207,7 +208,7 @@ function stall(scene, o) {
     o.mesh = root;
     return;
   }
-  root.rotation.y = o.x < 12 ? 0.62 : -0.62;
+  root.rotation.y = -0.17;
   shadow(root, 6, 4);
   const cloth = o.color;
   for (let s of [-1, 1]) {
@@ -229,34 +230,11 @@ function stall(scene, o) {
   box(root, cloth, 0, 0.58, 0.61, 1.11, 0.88, 0.06);
   shape(root, gem, gold, 0, 0.59, 0.66, 0.27, 0.33, 0.03, "lit");
   for (let y of [0.12, 0.92]) box(root, gold, 0, y, 0.63, 3.14, 0.047, 0.044);
-  if (o.kind === "travel") {
-    ring(root, 0, 1.62, 0.1, 0.48, cloth).rotation.x = 0;
-    shape(root, gem, cloth, 0, 1.62, 0.12, 0.15, 0.35, 0.1, "lit");
-  } else if (o.kind === "shrine") {
-    shape(root, cone, gold, 0, 1.19, 0.3, 1, 0.33, 1).rotation.x = PI;
-    ring(root, 0, 1.36, 0.3, 0.44, cloth);
-    shape(root, gem, cloth, 0, 1.73, 0.3, 0.19, 0.31, 0.19, "lit");
-    glow(root, 0, 1.61, 0.46, cloth, 1.6);
-  } else {
-    shape(root, cone, cloth, 0, 1.21, -0.33, 1.19, 1.46, 0.92);
-    shape(root, orb, 0xc39371, 0, 1.79, -0.31, 0.51, 0.56, 0.53);
-    box(root, ink, 0, 1.81, -0.1, 0.49, 0.109, 0.14);
-    if (o.kind === "monk")
-      shape(root, cone, 0xba8a45, 0, 2.11, -0.32, 1.05, 0.39, 1.05);
-    else
-      for (let s of [-1, 1]) {
-        box(
-          root,
-          0xbdc3cd,
-          s * 0.89,
-          1.57,
-          0.15,
-          0.11,
-          0.96,
-          0.066,
-        ).rotation.z = -s * 0.28;
-        box(root, gold, s * 0.8, 1.23, 0.15, 0.41, 0.07, 0.11);
-      }
+  for (let s of [-1, 1]) {
+    box(root, 0xc3daf0, s * 0.87, 1.61, 0.15, 0.116, 1.05, 0.067).rotation.z =
+      -s * 0.27;
+    box(root, gold, s * 0.76, 1.24, 0.15, 0.49, 0.075, 0.13);
+    box(root, ink, s * 0.712, 1.125, 0.15, 0.071, 0.261, 0.08);
   }
   for (let i = 0; i < 3; i++) {
     const x = -1 + i * 0.17,
@@ -820,8 +798,70 @@ function effigy(scene, o) {
   return { g, head, gaze, lid, o };
 }
 // High vaults and carved keystones echo the outline of the Eye.
+// A broken processional canopy. All trim hangs above jumping height, with
+// the torn lengths at the edges to keep sightlines through the arch open.
+function canopy(place, x, z) {
+  for (const side of [-1, 1]) {
+    const X = x + side * 1.52;
+    place(cube, 0x573730, X, 4.22, z + 0.39, 0.94, 0.062, 0.061);
+    for (let l = 0; l < 5; l++) {
+      const h =
+        [0.91, 1.23, 1.46, 1.14, 0.85][l] - (side === 1 && l === 1 ? 0.4 : 0);
+      const u = X + (l - 2) * 0.127,
+        v = z + 0.41 + Math.cos(l * 1.85) * 0.024;
+      place(
+        cube,
+        l % 2 ? 0x80222a : 0x64182a,
+        u,
+        4.2 - h / 2,
+        v,
+        0.133,
+        h,
+        0.046,
+      );
+      place(cube, 0xc79851, u, 4.27 - h, v, 0.129, 0.037, 0.054);
+    }
+    for (const dz of [-0.066, 0.066]) {
+      place(cube, 0xd2a758, X, 3.72, z + 0.417 + dz, 0.035, 0.51, 0.031);
+      for (const a of [-1, 1])
+        place(
+          cube,
+          0xc19259,
+          X + 0.09 * a,
+          3.72,
+          z + 0.417 + dz,
+          0.04,
+          0.26,
+          0.03,
+          null,
+          0,
+          a * 0.7,
+        );
+    }
+    for (let l = 0; l < 9; l++) {
+      const u = (l + 0.5) / 9;
+      place(
+        hoop,
+        0xa87f50,
+        x + side * (1 - u) * 1.3,
+        4.08 + 0.56 * (1 - u) ** 2,
+        z + 0.38,
+        0.098,
+        0.065,
+        0.14,
+        null,
+        l % 2 ? 0.63 : 0,
+        (1 - u) * side * 0.68,
+      );
+    }
+  }
+  place(basalt, 0x5a372a, x, 3.99, z + 0.38, 0.34, 0.12, 0.34);
+  place(gem, 0xffcd78, x, 3.84, z + 0.38, 0.156, 0.25, 0.156, "lit");
+  place(basalt, 0xa9753c, x, 3.71, z + 0.38, 0.148, 0.049, 0.148);
+}
 function decorate(place, scene, k, x, z, i, j, r, entry) {
   if (k === 0 && (entry || (i * 7 + j) % 6 === 1)) {
+    if (entry || (i + j) % 4 === 1) canopy(place, x, z);
     for (const s of [-1, 1]) {
       for (let n = 0; n < 6; n++) {
         const a = ((n + 0.5) * PI) / 12;
@@ -1058,6 +1098,26 @@ export function renderer(canvas) {
     monuments = landmarks(f);
     for (const o of monuments) {
       scene.add(o.mesh);
+      if (f.safe) {
+        const w =
+          o.art === "blossom"
+            ? 9
+            : o.art === "monk" || o.art === "smith"
+              ? 1.8
+              : 5;
+        shadow(o.mesh, w, w * 0.75);
+        if (o.kind === "shrine" || o.kind === "travel") {
+          const jade = o.kind === "shrine";
+          add(
+            scene,
+            new T.PointLight(jade ? 0x42f9df : 0x965aff, 10, 5),
+            o.x,
+            1.94,
+            o.z + 0.73,
+          );
+          glow(o.mesh, 0, 1.8, 0.3, jade ? 0x29cfb0 : 0x9042ff, 3.16);
+        }
+      }
       if (o.art === "pack") {
         shadow(o.mesh, 2.4, 1.55);
         const x = o.x - 0.45,
@@ -1079,23 +1139,23 @@ export function renderer(canvas) {
     fireflies = [];
 
     const k = f.kind,
-      field = k === 1,
+      field = k === 1 || f.safe,
       ash = k === 2,
       r = f.r;
     const wall = [0xdfebff, 0x556957, 0xffb597, 0xffe3b6, 0xb9bcc8][k],
-      ground = [0xe1e6f6, 0xe9f8ba, 0xec9d87, 0xffdfc1, 0xe6e0d9][k],
-      fog = [0x172d46, 0xefd7b7, 0x6c261e, 0x523038, 0x23345a][k];
+      ground = [0xe1e6f6, 0xe9f8ba, 0xec9d87, 0xe1f5b5, 0xe6e0d9][k],
+      fog = [0x172d46, 0xefd7b7, 0x6c261e, 0xffd9ba, 0x23345a][k];
     scene.background = new T.Color(fog);
     scene.fog = new T.FogExp2(
       fog,
-      f.village ? 0.039 : field ? 0.033 : ash ? 0.068 : 0.057,
+      f.village ? 0.039 : f.safe ? 0.028 : field ? 0.019 : ash ? 0.068 : 0.057,
     );
     add(
       scene,
       new T.HemisphereLight(
-        field ? 0xfff2cf : f.safe ? 0xffddc2 : 0xb1ccf9,
+        f.safe ? 0xffe2cf : field ? 0xfff2cf : 0xb1ccf9,
         ash ? 0xc34526 : 0x554563,
-        field ? 1.69 : f.safe ? 1.25 : 0.68,
+        field ? 1.69 : 0.68,
       ),
     );
     add(
@@ -1186,7 +1246,7 @@ export function renderer(canvas) {
       decorate(
         place,
         scene,
-        k,
+        f.safe ? 1 : k,
         x,
         z,
         i,
@@ -1202,6 +1262,21 @@ export function renderer(canvas) {
           v = z + 2 * b,
           rot = a ? PI / 2 : 0;
         occlusion(u, v, a ? 2.7 : 6.1, a ? 6.1 : 2.7);
+        if (f.safe) {
+          for (let q = -1; q <= 1; q++)
+            place(
+              orb,
+              q === 0 ? 0x527f52 : 0x416550,
+              u + 1.4 * a + 1.36 * q * b,
+              0.21,
+              v + 1.4 * b + 1.36 * q * a,
+              3.1,
+              1.82 + r() * 1.38,
+              3.18,
+            );
+          occlusion(u, v, 4, 4);
+          continue;
+        }
         if (field) {
           occlusion(u - a * 0.98, v - b * 0.98, 5.7, 5.7);
           for (let q = -1; q <= 1; q++)
@@ -1233,7 +1308,7 @@ export function renderer(canvas) {
               );
             }
           }
-          if (r() < 0.5) {
+          if (r() < 0.45) {
             // A sloping canopy catches the low sun over the irregular tree line.
             for (let q = 0; q < 5; q++) {
               const angle = q * 2.4 + i * 0.76 + j;
@@ -1395,7 +1470,59 @@ export function renderer(canvas) {
             }
           }
         }
-        if (k === 0 && r() < 0.34) {
+        if (
+          k === 0 &&
+          (i * 7 + j * 13 + a + 2 * b) % 6 === 0 &&
+          !f.traps.some((t) => t.x === x && t.z === z)
+        ) {
+          // Broken fluted shafts set into the wall, with a scatter of chips.
+          const h = 0.63 + r() * 1.01,
+            px = u - a * 0.065,
+            pz = v - b * 0.065;
+          place(basalt, 0x736871, px, 0.22, pz, 0.88, 0.44, 0.88, "tile");
+          place(
+            basalt,
+            0x998c80,
+            px,
+            0.46 + h * 0.5,
+            pz,
+            0.68,
+            h,
+            0.68,
+            "stone",
+          );
+          for (let q = 0; q < 5; q++) {
+            const phi = q * 0.74 - 1.48;
+            place(
+              basalt,
+              0x817476,
+              px - a * 0.31 * Math.cos(phi) + b * 0.31 * Math.sin(phi),
+              0.42 + h * 0.5,
+              pz - b * 0.31 * Math.cos(phi) + a * 0.31 * Math.sin(phi),
+              0.119,
+              h + 0.2 * Math.sin(q * 3.5),
+              0.128,
+            );
+          }
+          for (let q = 0; q < 9; q++) {
+            const along = (r() - 0.5) * 2.58,
+              depth = 0.15 + r() * 0.48,
+              scale = 0.11 + r() * 0.22;
+            place(
+              cube,
+              0x80787a,
+              px + b * along - a * depth,
+              0.044,
+              pz + a * along - b * depth,
+              scale,
+              scale * 0.61,
+              scale * 0.82,
+              "tile",
+              q * 1.9,
+              q * 0.76,
+            );
+          }
+        } else if (k === 0 && r() < 0.34) {
           for (let n = 0; n < 5; n++) {
             const h = 0.14 + r() * 0.29,
               X = u - a * 0.29 + b * (n - 2) * 0.185,
@@ -1537,9 +1664,13 @@ export function renderer(canvas) {
           );
       }
       const protectedFloor =
+        (f.safe &&
+          (Math.abs(x - 24) < 3 ||
+            Math.abs(z - 36) < 3 ||
+            Math.abs(z - 24) < 3)) ||
         f.traps.some((t) => t.x === x && t.z === z && physical(t)) ||
         dist(f.exit, { x, z }) < 1;
-      const density = protectedFloor ? 0 : field ? 35 : 6;
+      const density = protectedFloor ? 0 : field ? 14 : 6;
       for (let t = 0; t < density; t++) {
         let h = r() * (field ? 0.55 : 0.17);
         place(
@@ -1556,7 +1687,7 @@ export function renderer(canvas) {
           r() - 0.5,
         );
       }
-      if (!field && r() < 0.35 && dist({ x, z }, f.spawn) > 7)
+      if (ash && r() < 0.35 && dist({ x, z }, f.spawn) > 7)
         for (let q = 0; q < 5; q++)
           place(
             cone,
@@ -1571,7 +1702,7 @@ export function renderer(canvas) {
             0,
             PI,
           );
-      if (field && r() < 0.07) {
+      if (field && r() < 0.009) {
         for (let n = 0; n < 5; n++) {
           const h = 2 + r() * 1.9;
           place(orb, 0xf1ebd0, x + (n - 2) * 2.51, 17 + r(), z, 8, h, 4);
@@ -1588,62 +1719,71 @@ export function renderer(canvas) {
     scene.add(contact);
     for (let { geo, m, list } of batches.values()) {
       const batch = new T.InstancedMesh(geo, m, list.length);
+      if (
+        field &&
+        geo === cone &&
+        (m.color.getHex() === 0x65833e || m.color.getHex() === 0xffda87)
+      ) {
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.windTime = wind;
+          shader.vertexShader =
+            "uniform float windTime;\n" +
+            shader.vertexShader.replace(
+              "#include <begin_vertex>",
+              `
+            #include <begin_vertex>
+            vec3 base=instanceMatrix[3].xyz;
+            transformed.x+=max(0.,position.y*2.)*(.45+.67*sin(windTime*1.65+base.x*.49+base.z*.79)+.25*cos(windTime*3.21+base.z*1.08));
+          `,
+            );
+        };
+      }
       list.forEach((v, i) => batch.setMatrixAt(i, v));
       scene.add(batch);
     }
     if (!f.village)
       for (let q = 0; q < 3; q++)
         add(scene, new T.PointLight(0xff8625, 0, 7)).name = "sconce";
-    props = f.stations;
+    props = f.stations.filter((o) => o.kind === "market" || o.kind === "relic");
     for (const o of props) stall(scene, o);
     if (f.safe) {
-      add(scene, new T.PointLight(0x59e5cd, 11, 5), 7, 2.3, 16.05);
-      add(scene, new T.PointLight(0xf7a95b, 13, 5), 17, 2.3, 16);
-      for (let i = 0; i < 9; i++) {
-        const x = 6.1 + i * 1.48;
-        box(scene, 0x3c2222, x, 4.08, 11, 0.023, 1.99, 0.023);
-        box(
-          scene,
-          0xac4531,
-          x,
-          3.73 + 0.21 * Math.cos(i),
-          11,
-          0.43,
-          0.68,
-          0.43,
-        );
-        box(
-          scene,
-          0xffc477,
-          x,
-          3.73 + 0.21 * Math.cos(i),
-          11,
-          0.44,
-          0.42,
-          0.44,
-          "lit",
-        );
-        glow(scene, x, 3.73 + 0.21 * Math.cos(i), 11, 0xff7721, 1.32);
-      }
-      for (let i = 0; i < 16; i++) {
-        box(scene, 0x732a26, 12, 0.018, 4.5 + i, 2.75, 0.03, 1.01);
-        for (let s of [-1, 1])
+      for (let z = 6; z <= 44; z += 1.4) {
+        for (const side of [-1, 1])
           box(
             scene,
-            0xd09b58,
-            12 + s * 1.2,
-            0.039,
-            4.5 + i,
-            0.052,
-            0.015,
-            1.01,
-          );
+            0xb8a595,
+            24 + side * 0.62,
+            0.012,
+            z,
+            1.205,
+            0.043,
+            1.35,
+            "road",
+          ).rotation.y = 0.035 * Math.sin(z * 5.34);
       }
-      for (let z of [6, 12, 18])
-        for (let x of [10, 14]) {
-          box(scene, 0x684c2b, x, 4.52, z, 0.05, 1.18, 0.05);
-          shape(scene, orb, 0xffb96b, x, 3.83, z, 0.53, 0.81, 0.53, "lit");
-          glow(scene, x, 3.83, z, 0xffa240, 2);
+      for (const z of [35, 23])
+        for (let x = 18; x <= 30; x += 1.4) {
+          if (Math.abs(x - 24) < 1.86) continue;
+          box(
+            scene,
+            0xd1ba99,
+            x,
+            0.013,
+            z + 0.163 * Math.sin(x),
+            1.27,
+            0.039,
+            1.72,
+            "road",
+          );
+        }
+      for (const z of [10, 17, 29, 38])
+        for (const s of [-1, 1]) {
+          const x = 24 + s * 2.54;
+          box(scene, 0x55404a, x, 0.45, z, 0.205, 0.9, 0.205);
+          box(scene, 0x292633, x, 0.86, z, 0.58, 0.121, 0.58);
+          box(scene, 0xffde91, x, 1.12, z, 0.376, 0.44, 0.376, "lit");
+          shape(scene, cone, 0x583439, x, 1.46, z, 0.924, 0.345, 0.924);
+          glow(scene, x, 1.13, z, 0xffac49, 1.97);
         }
     }
     const p = f.exit;
@@ -1725,6 +1865,8 @@ export function renderer(canvas) {
     glow(portal, 0, 1.6, 0, 0xff9b3c, 4);
     add(portal, new T.PointLight(0xffb545, 18, 7), 0, 1.7, 0);
     sky = group(scene);
+    sky.name = "butsugen";
+    sky.visible = false;
     for (let s of [-1, 1])
       for (let i = 0; i < 10; i++) {
         const u = (i - 4.5) / 5;
@@ -1769,6 +1911,20 @@ export function renderer(canvas) {
         vec2 cloud=n.xz/max(.09,n.y);
         float plume=sin(cloud.x*3.+sin(cloud.y*5.))*.32+sin(cloud.y*7.+sin(cloud.x*4.))*.29+sin(cloud.x*7.+cloud.y*11.)*.16;
         colour=mix(colour, vec3(.98,.91,.78), smoothstep(.14,.72,plume)*smoothstep(.12,.55,n.y)*.58);
+        // The broken aqueduct follows the far horizon, outside the play area.
+        float yaw=atan(n.x,-n.z);
+        float farRidge=.19+.044*sin(9.*yaw)+.029*sin(24.*yaw+.7)+.017*sin(47.*yaw)+.008*sin(94.*yaw);
+        colour=mix(colour,vec3(.43,.53,.57),1.-smoothstep(farRidge,farRidge+.006,n.y));
+        float arc=yaw*8.594367;
+        float pier=abs(fract(arc)-.5);
+        float spring=.15+sqrt(max(0.,.42*.42-pier*pier))*.118;
+        float arch=n.y<.15 ? step(.41,pier) : step(spring,n.y);
+        float broken=step(-.56,sin(floor(arc)*.86+.7));
+        float crown=.221+.027*step(.439,pier);
+        float span=arch*step(n.y,crown)*broken;
+        ${f.safe ? "colour=mix(colour,vec3(.96,.51,.31),.27*(1.-smoothstep(.04,.62,n.y)));" : "colour=mix(colour,vec3(.245,.322,.355)+.14*step(.212,n.y),span);"}
+        float ridge=.102+.029*sin(6.*yaw)+.017*sin(27.*yaw)+.012*sin(87.*yaw);
+        colour=mix(colour,vec3(.18,.298,.25),1.-smoothstep(ridge,ridge+.007,n.y));
         float sun=max(0.,dot(n,normalize(vec3(.37,.48,-1.))));
         colour+=vec3(1.,.78,.32)*(.8*pow(sun,33.)+1.6*smoothstep(.996,.998,sun));
         ${
@@ -1826,17 +1982,18 @@ export function renderer(canvas) {
   }
   const relative = new T.Vector3();
   function draw(f, p, time) {
+    wind.value = time;
     const eye = p.eye > 0;
     cam.position.set(p.x, 1.56 + p.y + Math.sin(p.step) * 0.037, p.z);
     cam.rotation.set(p.pitch, -p.yaw, 0, "YXZ");
     cam.fov = 73 + (eye ? 6 : 0);
     cam.updateProjectionMatrix();
     light.color.set(eye ? 0x69dfff : 0xffddac);
-    light.intensity = eye ? 16 : f.kind === 1 ? 1.4 : f.safe ? 7 : 8.5;
+    light.intensity = eye ? 16 : f.kind === 1 || f.safe ? 1.4 : 8.5;
     particles.material.color.set(
       eye
         ? 0xffdf87
-        : [0xffdb8f, 0xfff6dc, 0xff6938, 0xffbb76, 0xbedbff][f.kind],
+        : [0xffdb8f, 0xfff6dc, 0xff6938, 0xffbfd5, 0xbedbff][f.kind],
     );
     wield(equipment, p, time, cam.aspect);
     for (const o of monuments) {
@@ -1900,7 +2057,7 @@ export function renderer(canvas) {
     portal.position.y = 0.093 + 0.034 * Math.sin(time * 3);
     const dome = scene.getObjectByName("firmament");
     if (dome) dome.position.copy(cam.position);
-    sky.visible = p.awake && f.kind === 1;
+    sky.visible = p.awake === true && eye && f.kind === 1;
     sky.position.set(p.x + 8, 10.56, p.z - 22);
     sky.rotation.y = -0.35;
     sky.scale.y = 1 - 0.89 * Math.pow(Math.max(0, Math.cos(time * 0.87)), 140);

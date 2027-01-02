@@ -132,12 +132,38 @@ export function react(e, p) {
 // Both renderers consume the same tapered strokes in world coordinates.
 export function strokes(p, line) {
   footprints(p, line);
+  for (const b of p.shots || []) {
+    const tint = b.heavy ? 0xff5029 : 0x36ffe6;
+    const at = (d, x = 0, y = 0) => ({
+      x: b.x - b.ux * d + b.uz * x,
+      z: b.z - b.uz * d - b.ux * x,
+      y: b.y + y,
+    });
+    const size = b.r * 1.34;
+    line(at(-size), at(size * 2.4), size * 1.59, tint);
+    line(at(-size * 1.1), at(size * 0.89), size * 0.96, 0xfff7c3);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + b.age * 8;
+      line(
+        at(0, size * Math.cos(a), size * Math.sin(a)),
+        at(Math.min(b.age * b.speed, b.heavy ? 1.39 : 0.92)),
+        size * 0.39,
+        tint,
+      );
+    }
+  }
   for (const b of p.contacts || []) {
     const t = b.age,
       k = b.kind,
       accent = element[k];
     const { x, y, z, dx, dz, side } = b;
-    const hot = b.gun ? 0xffd58c : b.blue ? 0x88eeff : 0xffb155;
+    const hot = b.critical
+      ? 0xffe351
+      : b.gun
+        ? 0xffd58c
+        : b.blue
+          ? 0x88eeff
+          : 0xffb155;
     const point = (u, v, depth = 0) => ({
       x: x + u * dz + depth * dx,
       y: y + v,

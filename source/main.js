@@ -13,7 +13,19 @@ import {
   lane,
   namesOfTraps,
 } from "./hazards.js";
-import { moves, initFighter, stagger, fight } from "./combat.js";
+import {
+  moveFor,
+  advanceShots,
+  weapons,
+  weaponFor,
+  resolveHit,
+  vitality,
+  nextPulse,
+  escalate,
+  initFighter,
+  stagger,
+  fight,
+} from "./combat.js";
 import { foley, direction, creatureSound } from "./soundscape.js";
 import hollowUrl from "./hollow.webp?inline";
 import impUrl from "./imp.webp?inline";
@@ -21,7 +33,7 @@ import ashUrl from "./ash.webp?inline";
 import keeperUrl from "./keeper.webp?inline";
 import { software } from "./software.js";
 import "./style.css";
-import { generate, dist } from "./labyrinth.js";
+import { random, generate, dist } from "./labyrinth.js";
 import { renderer } from "./render.js";
 const $ = (id) => document.getElementById(id),
   show = (id, yes) => ($(id).hidden = !yes),
@@ -40,6 +52,8 @@ const set = (k, v) => {
     localStorage.setItem("egen-" + k, v);
   } catch {}
 };
+let chosenSeed = "";
+const mapCode = () => String(p.seed).padStart(8, "0");
 let best = get("depth"),
   sensitivity = get("look", 22),
   sound = get("sound", 1),
@@ -188,9 +202,9 @@ const rows = (a) =>
     .join("");
 function bestiary() {
   const notes = [
-    "It circles before raking with both claws. Slip behind its outstretched arms.",
-    "When it crouches, step sideways out of the two lines. The monk seeks its essence.",
-    "Its fists send a quake through the floor. Jump as the fists fall, or escape the circle.",
+    "Found across all three regions. It circles before raking with both claws. Slip behind its outstretched arms.",
+    "Native to the Fields of Glass. When it crouches, step sideways out of the two lines. The monk seeks its essence. A turquoise crest marks a Thornspitter. Sidestep its darts.",
+    "Native to Cinder Hollow. Its fists send a quake through the floor. Jump as the fists fall, or escape the circle. The Kilncaller has a glowing red crown. Move behind cover before it fires.",
     "The first blow strikes the inner circle. Step inside for the second, or stay well clear. Hunt one on floor 4 for the Hōhin recipe.",
   ];
   menu(
@@ -223,7 +237,7 @@ function guide() {
         ["Open the Eye · Interact", "Q · E"],
         ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
       ]) +
-      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Interrupted means your hit stopped the attack. Braced means the enemy can finish its attack. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><small>Aftershock · 0.8 · Desktop</small>",
+      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Interrupted means your hit stopped the attack. Braced means the enemy can finish its attack. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><p>After 90 seconds on a hostile floor, the labyrinth sends reinforcements and strengthens its defenders. Three more pulses follow at one-minute intervals. Arrays pause the clock while you are sealed inside. Tab shows the next pulse.</p><p>Critical hits deal double damage. Only a critical can kill a healthy enemy in one strike. A guard mark means its first hit was capped. Compare weapons at the red stall. Seek the jade shrine to purify.</p><small>The Labyrinth Retaliates · 0.10 · Desktop</small>",
     [
       ["Denizens of the labyrinth", bestiary],
       ["Return", p && $("home").hidden ? pause : home, true],
@@ -242,9 +256,19 @@ function settings() {
       (showWeapon ? "checked" : "") +
       '></label><label>Reduced combat effects<input type="checkbox" id="quietEffects" ' +
       (quietEffects ? "checked" : "") +
-      "></label>",
+      "></label>" +
+      ($("home").hidden
+        ? ""
+        : '<label>Map seed<input id="seed" type="text" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="Random" value="' +
+          chosenSeed +
+          '"></label><p class="seedNote">Use up to eight digits to replay a layout. Clear for a random descent.</p>'),
     [["Done", p && $("home").hidden ? pause : home, true]],
   );
+  if (!$("home").hidden)
+    $("seed").oninput = (e) => {
+      chosenSeed = e.target.value.replace(/[^0-9]/g, "").slice(0, 8);
+      e.target.value = chosenSeed;
+    };
   $("look").oninput = (e) => {
     sensitivity = +e.target.value;
     set("look", sensitivity);
@@ -358,27 +382,38 @@ canvas.onclick = () => {
   if (mode === "pause" || mode === "unlocked") resume();
 };
 function pause() {
-  menu("pause", "Paused", "<em>Floor " + pad(f.n) + " · " + f.name + "</em>", [
-    ["Resume & capture mouse", resume, true],
-    ["Field guide", guide],
-    ["Settings", settings],
+  menu(
+    "pause",
+    "Paused",
+    "<em>Floor " +
+      pad(f.n) +
+      " · " +
+      f.name +
+      "</em><br><small>Map seed " +
+      mapCode() +
+      "</small>",
     [
-      "End expedition",
-      () =>
-        menu(
-          "confirm",
-          "Return to dust?",
-          "<p>Your current expedition will end.</p>",
-          [
-            ["Keep playing", resume],
+      ["Resume & capture mouse", resume, true],
+      ["Field guide", guide],
+      ["Settings", settings],
+      [
+        "End expedition",
+        () =>
+          menu(
+            "confirm",
+            "Return to dust?",
+            "<p>Your current expedition will end.</p>",
             [
-              "End expedition",
-              () => death("You surrendered to the labyrinth."),
+              ["Keep playing", resume],
+              [
+                "End expedition",
+                () => death("You surrendered to the labyrinth."),
+              ],
             ],
-          ],
-        ),
+          ),
+      ],
     ],
-  ]);
+  );
 }
 function notify(msg, d = 3) {
   html("alert", msg);
@@ -413,7 +448,9 @@ function start() {
     imp: 0,
     errands: new Set(),
     uses: 0,
-    seed: Math.floor(Math.random() * 1e8),
+    seed:
+      chosenSeed === "" ? Math.floor(Math.random() * 1e8) : Number(chosenSeed),
+    awake: false,
     cleared: new Set(),
     gifts: new Set(),
     blessings: [],
@@ -431,6 +468,7 @@ function start() {
     hit: 0,
     combat: 0,
   };
+  p.roll = random(Math.imul(p.seed, 1580030173) + 71617);
   show("home", false);
   show("hud", true);
   resume();
@@ -438,8 +476,10 @@ function start() {
 }
 $("play").onclick = start;
 const names = ["Hollow", "Briar imp", "Ash eater", "The Keeper"];
+const enemyName = (e) =>
+  e.ranged ? (e.type === 1 ? "Thornspitter" : "Kilncaller") : names[e.type];
 function initEnemy(e) {
-  e.hp = e.max = Math.round([36, 25, 48, 180][e.type] * (1 + f.n * 0.055));
+  e.hp = e.max = vitality(e, f);
   initFighter(e);
 }
 function enter(n) {
@@ -456,7 +496,9 @@ function enter(n) {
     deep: Math.max(p.deep, n),
     impact: 0,
     bursts: [],
+    shots: [],
     contacts: [],
+    harvests: [],
     fallen: [],
     landings: [],
     lastStrike: null,
@@ -490,7 +532,7 @@ function enter(n) {
     n === 1
       ? "Find the golden descent  ·  Q reveals the path for 8 max HP"
       : f.safe
-        ? "Sanctuary  ·  Approach a stall to interact"
+        ? "Stillwater Grove  ·  Safe ground"
         : p.cleared.has(n)
           ? "Only shades remain"
           : n % 5 === 4
@@ -529,7 +571,7 @@ function blessing() {
   let pool = gifts.filter((_, i) => i !== 6 || p.price > 2),
     options = [];
   while (options.length < 3)
-    options.push(pool.splice(Math.floor(f.r() * pool.length), 1)[0]);
+    options.push(pool.splice(Math.floor(f.blessingRoll() * pool.length), 1)[0]);
   menu(
     "bless",
     "Sanctuary " + pad(f.n),
@@ -547,10 +589,7 @@ function blessing() {
         p.blessings.push(title.split(" ·")[0]);
         fn();
         resume();
-        notify(
-          "Jade · Shrine   /   Red · Arms   /   Gold · Monk   /   Violet · Travel",
-          7,
-        );
+        notify("Blessing received · " + title.split(" ·")[0], 2.5);
       },
     ]),
   );
@@ -565,7 +604,8 @@ function stats() {
 }
 function shrine() {
   const here = nearby();
-  if (!here || !f.safe) return resume();
+  if (!f.safe || !["shrine", "market"].includes(here?.kind)) return resume();
+  hud();
   const shop = here.kind === "market";
   const buy = (label, cost, fn) => [
     label + " · " + cost + " corrupted",
@@ -601,8 +641,30 @@ function shrine() {
   if (!p.awake) actions.push(["Forge Hōhin", forge]);
   if (!shop) return menu("shrine", "Purification shrine", stats(), actions);
   actions = [["Leave stall", resume, true]];
-  if (!p.pistol)
-    actions.push(buy("Revolver", 35, () => (p.pistol = p.gun = true)));
+  for (const [i, owned] of [
+    [1, p.blade],
+    [2, p.pistol],
+  ]) {
+    if (owned) continue;
+    const w = weapons[i];
+    if (f.n < w.depth)
+      actions.push([
+        w.name + " · Floor " + w.depth + " · " + w.price + " corrupted",
+        null,
+      ]);
+    else
+      actions.push(
+        buy(i === 1 ? "Temper sword" : w.name, w.price, () => {
+          if (i === 1) {
+            p.blade = true;
+            p.gun = false;
+          } else p.pistol = p.gun = true;
+          p.swing = 0;
+          p.impact = 0;
+          p.lastStrike = null;
+        }),
+      );
+  }
   if (!p.plate)
     actions.push(
       buy("Plate · 20% protection", 25, () => {
@@ -610,7 +672,6 @@ function shrine() {
         p.armor += 0.2;
       }),
     );
-  if (!p.blade) actions.push(buy("Tempered sword", 20, () => (p.blade = true)));
 
   if (!p.shadeMail)
     actions.push([
@@ -626,7 +687,15 @@ function shrine() {
   menu(
     "shrine",
     "Arms merchant",
-    stats() + (actions.length === 1 ? "<p>You own every item here.</p>" : ""),
+    rows([
+      ["Corrupted essence", p.raw + " / " + (p.awake ? 400 : 150)],
+      ...weapons.map((w) => [
+        w.name,
+        w.base + " damage · " + Math.round(100 * w.crit) + "% crit",
+      ]),
+    ]) +
+      "<p>Only a critical hit can kill from full health. Tempering replaces your rusty blade.</p>" +
+      (actions.length === 1 ? "<p>You own every item here.</p>" : ""),
     actions,
   );
 }
@@ -679,7 +748,7 @@ function forge() {
               menu(
                 "truth",
                 "Butsugen",
-                "<p>Every statue turns toward you. Above the stone, something opens its eye.</p><em>“I gave you eyes because I wished to see myself. Come home.”</em>",
+                "<p>Every statue turns toward you. Open your sight beneath the sun in Fields of Glass.</p><em>“I gave you eyes because I wished to see myself. Come home.”</em>",
                 [["Open your eyes", resume, true]],
               );
             }
@@ -722,9 +791,31 @@ function pack() {
           "Weapon",
           p.gun ? "Revolver" : p.blade ? "Tempered sword" : "Rusty sword",
         ],
+        [
+          "Base damage · Critical",
+          weaponFor(p).base +
+            " · " +
+            Math.round(weaponFor(p).crit * 100) +
+            "% ×2",
+        ],
+        ["Attack bonus", Math.round((p.power - 1) * 100) + "%"],
+        [
+          "Labyrinth",
+          f.safe || f.village
+            ? "Quiet"
+            : "Pulse " +
+              f.pressure +
+              " / 4" +
+              (f.pressure === 4
+                ? ""
+                : p.lock
+                  ? " · Sealed"
+                  : " · Next in " + Math.ceil(nextPulse(f) - f.age) + "s"),
+        ],
         ["Protection", Math.round(Math.min(0.8, p.armor) * 100) + "%"],
         ["Shade mail", p.shadeMail ? "Equipped · trap resist" : "None"],
         ["Keeper recipe", p.recipe ? "Known" : "Unknown"],
+        ["Map seed", mapCode()],
       ]) +
       "<p>" +
       (p.blessings.join(" · ") || "No blessings yet") +
@@ -742,6 +833,7 @@ function death(cause) {
       "</em><p></p>" +
       rows([
         ["Deepest floor", pad(p.deep)],
+        ["Map seed", mapCode()],
         ["Personal best", pad(best)],
         [
           "Time survived",
@@ -803,7 +895,7 @@ function target() {
 function attack(e) {
   if (e && e.hp <= 0) return;
   p.lastStrike = null;
-  p.cool = p.gun ? 0.56 : 0.42;
+  p.cool = weaponFor(p).cool;
   p.swing = 1;
   p.swingSide *= -1;
   if (sound)
@@ -817,7 +909,10 @@ function attack(e) {
   tone(p.gun ? 190 : 390, 40, 0.16, 0.055, "triangle");
   if (!e) return;
   p.combat = 5;
-  const damage = (p.gun ? 34 : p.blade ? 32 : 21) * p.power;
+  const { damage, critical, guarded } = resolveHit(p, e, f, p.roll());
+  p.critical = critical;
+  p.guarded = guarded;
+  if (critical) tone(1730, 620, 0.29, 0.045, "triangle");
   p.impact = 0.39;
   p.damage = Math.ceil(Math.min(damage, e.hp));
   e.hp -= damage;
@@ -825,6 +920,7 @@ function attack(e) {
   tone(p.lethal ? 109 : 278, 46, 0.19, 0.075, "triangle");
   if (!p.gun) tone(1476, 380, 0.115, 0.021, "sine");
   const b = contact(p, e);
+  b.critical = critical;
   if (!p.lethal) {
     const stopped = stagger(e, p, move);
     b.cancel = stopped && b.early;
@@ -845,19 +941,18 @@ function attack(e) {
   else if (p.shinki) p.raw = Math.min(p.awake ? 400 : 150, p.raw + amount);
   b.shade = !!shade;
   b.gain = Math.max(0, (shade ? p.shade : p.raw) - before);
+  if (b.gain) gather(b);
   if (sound) contactSound(ctx, p, e, b);
   if (e.type === 3 && !shade) {
     p.recipe = true;
     notify("Keeper’s heart  ·  Hōhin recipe learned");
-  } else
+  } else if (!b.gain)
     notify(
-      b.gain
-        ? "+" + b.gain + (shade ? " shade" : " corrupted essence")
-        : shade
-          ? "Shade storage full"
-          : p.shinki
-            ? "Vessel full"
-            : "No vessel  ·  Essence lost",
+      shade
+        ? "Shade storage full"
+        : p.shinki
+          ? "Vessel full"
+          : "No vessel  ·  Essence lost",
       1.1,
     );
   if (
@@ -997,7 +1092,11 @@ function inspect(o) {
   );
 }
 function nearby() {
-  return f.stations.find((s) => dist(s, p) < (s.kind === "relic" ? 2.6 : 3.3));
+  return f.stations.find(
+    (s) =>
+      dist(s, p) < (s.kind === "relic" ? 2.6 : 3.3) ||
+      (s.kind === "market" && Math.hypot(p.x - 28.62, p.z - 36.03) < 2.55),
+  );
 }
 function witness() {
   if (dist(p, f.exit) < 2.55 || p.lock || p.combat) return;
@@ -1057,7 +1156,9 @@ function interact() {
     enter(f.n + 1);
   } else
     notify(
-      f.safe ? "Walk up to a stall" : "Seek the golden double chevron",
+      f.safe
+        ? "Approach the shrine, merchant, monk or waygate"
+        : "Seek the golden double chevron",
       1.6,
     );
 }
@@ -1077,19 +1178,50 @@ function move(o, x, z) {
       )
         return true;
     }
-    return f.stations.some(
-      (s) =>
-        Math.abs(x - s.x) < (s.kind === "relic" ? 1 : 1.9) &&
-        Math.abs(z - s.z) < (s.kind === "relic" ? 0.75 : 1.25),
-    );
+    if (
+      f.safe &&
+      (Math.hypot(x - 28.62, z - 36.03) < 0.91 ||
+        f.trees.some(([u, v]) => Math.hypot(x - u, z - v) < 0.91))
+    )
+      return true;
+    return f.stations.some((s) => {
+      if (s.kind === "relic")
+        return Math.abs(x - s.x) < 1 && Math.abs(z - s.z) < 0.75;
+      if (s.kind === "market")
+        return Math.abs(x - s.x) < 2.03 && Math.abs(z - s.z) < 1.41;
+      return Math.hypot(x - s.x, z - s.z) < (s.kind === "monk" ? 0.9 : 1.53);
+    });
   }
   if (!blocked(o.x + x, o.z)) o.x += x;
   if (!blocked(o.x, o.z + z)) o.z += z;
 }
 const held = (k) => (keys[k] ? 1 : 0);
+function summon(e) {
+  initEnemy(e);
+  view.spawn(e);
+  f.enemies.push(e);
+  burst(e, "dust");
+  if (sound) foley(ctx, 166, 710, 0.68, 0.16, direction(p, e), 3);
+}
 function tick(dt) {
+  if (f.safe) {
+    const monk = f.stations.find((s) => s.kind === "monk");
+    if (dist(p, monk) > 3.65) monk.phase += dt * 0.39;
+    monk.x = monk.home + 2.4 * Math.sin(monk.phase);
+    monk.z = 23 + 0.84 * Math.sin(2 * monk.phase);
+  }
   p.elapsed += dt;
   fadeCombat(p, dt);
+  if (p.harvests.length) {
+    for (const g of p.harvests) {
+      if (g.age < 0.74 && g.age + dt >= 0.74) {
+        tone(g.shade ? 710 : 520, g.shade ? 1440 : 1060, 0.36, 0.041);
+        tone(1570, 2100, 0.24, 0.009);
+      }
+      g.age += dt;
+    }
+    p.harvests = p.harvests.filter((g) => g.age < 1.62);
+  }
   for (const b of p.bursts) b.age += dt;
   p.bursts = p.bursts.filter((b) => b.age < b.life);
   breathe(dt);
@@ -1150,15 +1282,13 @@ function tick(dt) {
     tone(427, 64, 0.17, 0.063, "triangle");
     if (sound) foley(ctx, 3800, 690, 0.38, 0.29, direction(p, t), 2);
   });
-  if (mode === "play")
-    advanceSeal(f, p, delta, (e) => {
-      initEnemy(e);
-      view.spawn(e);
-      f.enemies.push(e);
-      burst(e, "dust");
-      if (sound) foley(ctx, 166, 710, 0.68, 0.16, direction(p, e), 3);
-    });
   if (mode !== "play") return;
+  advanceSeal(f, p, delta, summon);
+  if (escalate(f, p, dt, summon)) {
+    tone(116, 32, 1.4, 0.1, "triangle");
+    notify("Pulse " + f.pressure + " / 4 · The labyrinth grows stronger", 3.6);
+  }
+  advanceShots(f, p, delta, monsterHit, (b) => burst(b, "spark"));
   for (let e of f.enemies) {
     if (mode !== "play") break;
     e.flash = Math.max(0, e.flash - dt);
@@ -1171,15 +1301,28 @@ function tick(dt) {
   }
 }
 function monsterHit(d, e) {
-  hurt(d, "Slain by " + names[e.type] + ".", e);
+  hurt(d, "Slain by " + enemyName(e) + ".", e);
 }
 function monsterCue(event, e) {
+  if (event === "launch") {
+    if (sound)
+      foley(
+        ctx,
+        e.type === 1 ? 3020 : 435,
+        e.type === 1 ? 1280 : 74,
+        0.42,
+        0.25,
+        direction(p, e),
+        2,
+      );
+    return;
+  }
   if ((event === "strike" && e.type !== 1) || event === "land") landing(p, e);
   if (sound && f.visible(e, p)) creatureSound(ctx, p, e, event);
   if ((event === "strike" && e.type >= 2) || event === "land") burst(e, "dust");
 }
 function burst(e, type) {
-  const y = 0.07;
+  const y = type === "spark" ? e.y : 0.07;
   p.bursts.push({
     x: e.x,
     z: e.z,
@@ -1237,6 +1380,93 @@ function breathe(dt) {
     if (distant) creatureSound(ctx, p, distant, "call");
   }
 }
+// Snapshot the impact in screen space. The wisp can finish its journey even
+// if the player turns, the target disappears, or another strike lands.
+function gather(b) {
+  const x = b.cx - p.x,
+    z = b.cz - p.z;
+  const front = x * Math.sin(p.yaw) - z * Math.cos(p.yaw);
+  const side = x * Math.cos(p.yaw) + z * Math.sin(p.yaw);
+  const height = b.y - 1.56 - p.y;
+  const depth = Math.max(
+    0.35,
+    front * Math.cos(p.pitch) + height * Math.sin(p.pitch),
+  );
+  const scale = 0.5 / Math.tan(((p.eye ? 79 : 73) * Math.PI) / 360) / depth;
+  const clamp = (v) => Math.max(0.08, Math.min(0.92, v));
+  p.harvests.push({
+    x: clamp(0.5 + (side * scale * innerHeight) / innerWidth),
+    y: clamp(
+      0.5 - (height * Math.cos(p.pitch) - front * Math.sin(p.pitch)) * scale,
+    ),
+    shade: b.shade,
+    gain: b.gain,
+    age: 0,
+  });
+  if (p.harvests.length > 6) p.harvests.shift();
+}
+function vesselHud() {
+  const capacity = p.awake ? 150 : 50;
+  const meter = $("vessel");
+  const key = [p.shinki, p.awake, p.raw, p.pure, p.shade, p.price].join("-");
+  if (meter.dataset.amount !== key) {
+    meter.dataset.amount = key;
+    const bar = p.shinki
+      ? `<div class="vhead"><span>${p.awake ? "Hōhin" : "Shinki"}</span><small>Pure ${p.pure} / ${capacity}</small></div>
+      <div class="well" role="meter" aria-label="Pure essence" aria-valuenow="${p.pure}" aria-valuemin="0" aria-valuemax="${capacity}" style="--charge:${(100 * p.price) / capacity}%"><i style="width:${(100 * p.pure) / capacity}%"></i></div>`
+      : "";
+    meter.innerHTML =
+      bar +
+      (p.shinki || p.shade
+        ? `<div class="stores">${p.shinki ? "<span>Corrupted <b>" + p.raw + "</b></span>" : ""}<span>Shade <b>${p.shade}</b></span></div>`
+        : "");
+  }
+  const last = p.harvests.at(-1);
+  if (!last) {
+    html("wisps", "");
+    html("harvest", "");
+    return;
+  }
+  const rect = meter.getBoundingClientRect();
+  const ex = rect.right - rect.width * 0.12,
+    ey = rect.bottom - 11;
+  const colour = (g) => (g.shade ? "#8fdaff" : "#e794ff");
+  const panel = $("harvest");
+  panel.style.top = rect.bottom + 6 + "px";
+  panel.style.color = colour(last);
+  panel.style.opacity = Math.min(1, (1.62 - last.age) * 3);
+  html("harvest", "+" + last.gain + (last.shade ? " shade" : " corrupted"));
+  let streams = "";
+  if (!p.reduced)
+    for (const g of p.harvests) {
+      if (g.age > 1.12) continue;
+      const sx = g.x * innerWidth,
+        sy = g.y * innerHeight;
+      const tx = g.shade ? ex : ex - rect.width * 0.48;
+      const tint = colour(g);
+      for (let i = 0; i < 3; i++) {
+        const phase = (g.age - 0.09 - i * 0.075) / 0.68;
+        if (phase < 0 || phase >= 1) continue;
+        const a = phase * phase * (2 - phase);
+        const d = `M ${sx} ${sy} C ${sx + 94 - i * 76} ${sy - 155 + i * 72} ${tx - 100 - i * 49} ${ey + 18 + i * 51} ${tx} ${ey}`;
+        for (const [length, width, c] of [
+          [0.14, 8, tint],
+          [0.093, 3, "#fff7ff"],
+          [0.009, 6, "#fff"],
+        ]) {
+          const len = Math.min(length, a);
+          streams += `<path d="${d}" pathLength="1" stroke="${c}" stroke-width="${width * (i ? 0.58 : 1)}" stroke-dasharray="${len} 2" stroke-dashoffset="${len - a}" opacity="${width === 8 ? 0.42 : 1}"/>`;
+        }
+      }
+      if (g.age > 0.74) {
+        const t = (g.age - 0.74) / 0.38;
+        streams += `<circle cx="${tx}" cy="${ey}" r="${5 + 24 * t}" opacity="${1 - t}" stroke="${tint}" stroke-width="2"/>`;
+      }
+    }
+  $("wisps").innerHTML = streams
+    ? '<svg stroke-linecap="round">' + streams + "</svg>"
+    : "";
+}
 function hud() {
   const active = p.eye > 0,
     e = target(),
@@ -1255,28 +1485,26 @@ function hud() {
         '%"></div></div>',
     );
   }
+  vesselHud();
+  const left = Math.ceil(nextPulse(f) - f.age);
   html(
-    "vessel",
-    p.shinki
-      ? (p.awake ? "Hōhin" : "Shinki") +
-          "<br><small>" +
-          p.raw +
-          " corrupted · " +
-          p.pure +
-          " pure</small>"
-      : "",
+    "pulse",
+    f.safe || f.village || (!f.pressure && left > 15)
+      ? ""
+      : (f.pressure ? "Pulse " + f.pressure + " / 4" : "Awakening") +
+          (f.pressure < 4 && !p.lock ? " · " + left + "s" : ""),
   );
   html(
     "target",
     e
-      ? names[e.type] +
+      ? enemyName(e) +
           " · " +
           Math.ceil(e.hp) +
           " HP" +
           (e.stun
             ? " · Staggered"
             : e.casting
-              ? " · " + (e.follow ? "Outer ring" : moves[e.type].name)
+              ? " · " + (e.follow ? "Outer ring" : moveFor(e).name)
               : "") +
           '<span class="poise"><i style="width:' +
           Math.ceil((100 * e.hp) / e.max) +
@@ -1294,7 +1522,11 @@ function hud() {
   html(
     "hitText",
     p.impact
-      ? "<strong>−" +
+      ? (p.critical
+          ? "<strong>CRIT −"
+          : p.guarded
+            ? "<strong>Guard −"
+            : "<strong>−") +
           p.damage +
           "</strong>" +
           (result ? "<small>" + result + "</small>" : "")
@@ -1303,13 +1535,15 @@ function hud() {
 
   $("hitText").style.opacity = Math.min(1, p.impact * 6);
   $("hitText").style.marginTop = p.reduced ? 0 : -(0.39 - p.impact) * 40 + "px";
-  $("hitText").style.color = p.lethal
-    ? "#ffca76"
-    : lastHit?.cancel
-      ? "#8ff7ea"
-      : lastHit?.brace
-        ? "#ffad73"
-        : "#fff0cc";
+  $("hitText").style.color = p.critical
+    ? "#ffdd49"
+    : p.lethal
+      ? "#ffca76"
+      : lastHit?.cancel
+        ? "#8ff7ea"
+        : lastHit?.brace
+          ? "#ffad73"
+          : "#fff0cc";
   $("incoming").style.opacity = p.incoming != null ? Math.min(1, p.hit * 3) : 0;
   $("incoming").style.transform =
     "translate(-50%,-50%) rotate(" + ((p.incoming ?? 0) - p.yaw) + "rad)";
@@ -1319,7 +1553,7 @@ function hud() {
     if (!attacker.casting) continue;
     const remaining =
       (1 - attacker.wind) *
-      (attacker.follow ? 0.64 : moves[attacker.type].prepare);
+      (attacker.follow ? 0.64 : moveFor(attacker).prepare);
     if (remaining < soonest && f.visible(p, attacker)) {
       soonest = remaining;
       threat = attacker;
@@ -1328,12 +1562,16 @@ function hud() {
   html(
     "threat",
     threat
-      ? [
-          "Rake · Back away",
-          "Pounce · Sidestep",
-          "Quake · Jump",
-          threat.follow ? "Outer ring · Move inside" : "Judgment · Move out",
-        ][threat.type]
+      ? threat.ranged
+        ? threat.type === 1
+          ? "Thorn dart · Sidestep"
+          : "Kiln shot · Take cover"
+        : [
+            "Rake · Back away",
+            "Pounce · Sidestep",
+            "Quake · Jump",
+            threat.follow ? "Outer ring · Move inside" : "Judgment · Move out",
+          ][threat.type]
       : "",
   );
   if (threat)
@@ -1416,7 +1654,7 @@ function hud() {
               : near
                 ? "E　 Descend to floor " + pad(f.n + 1)
                 : f.safe
-                  ? "Approach a stall · E to interact"
+                  ? "Jade shrine  ·  Red market  ·  Gold monk  ·  Violet waygate"
                   : p.reverse
                     ? "Reversed " +
                       Math.ceil(p.reverse) +

@@ -159,3 +159,128 @@ for (const [type, outer, radii] of [
   assert(!p.landings.length);
 }
 console.log("Rake angle, landing radii and both Keeper phases passed");
+
+import {
+  resolveHit,
+  weaponFor,
+  advanceShots,
+  vitality,
+  escalate,
+  moveFor,
+} from "./combat.js";
+import { generate, dist } from "./labyrinth.js";
+function firingRange(type, choice) {
+  const shooter = { type, x: 0, z: 0, ranged: true },
+    hero = { x: 0, z: 8, y: 0, shots: [] };
+  const area = {
+    n: 3,
+    pressure: 0,
+    visible: () => true,
+    solid: (x, z) => choice === "wall" && Math.abs(z - 4) < 0.12,
+  };
+  initFighter(shooter);
+  shooter.delay = 0;
+  const hurts = [],
+    events = [];
+  const advance = (dt) =>
+    fight(
+      shooter,
+      area,
+      hero,
+      dt,
+      move,
+      () => assert.fail("direct ranged hit"),
+      (event) => events.push(event),
+    );
+  advance(0.02);
+  assert(shooter.casting);
+  let pts = 0;
+  warning(shooter, (x, z) => {
+    assert(Math.abs(x) < 1e-6);
+    pts++;
+  });
+  assert.equal(pts, 28);
+  if (choice === "dodge") hero.x = 2;
+  if (choice === "interrupt") {
+    assert(stagger(shooter, hero, move));
+    advance(0.04);
+    assert(!hero.shots.length);
+    return;
+  }
+  for (let i = 0; i < 150 && !hero.shots.length; i++) advance(0.01);
+  assert.equal(hero.shots.length, 1);
+  assert(events.includes("launch"));
+  for (let i = 0; i < 14; i++)
+    advanceShots(
+      area,
+      hero,
+      0.2,
+      (d) => hurts.push(d),
+      () => {},
+    );
+  assert.equal(hero.shots.length, 0);
+  assert.equal(hurts.length, choice === "hit" ? 1 : 0);
+  return hurts[0];
+}
+for (const kind of [1, 2])
+  for (const choice of ["wall", "dodge"]) firingRange(kind, choice);
+firingRange(1, "interrupt");
+assert(firingRange(2, "hit") > 2 * firingRange(1, "hit"));
+assert(
+  moveFor({ type: 1, ranged: true }).rest <
+    moveFor({ type: 2, ranged: true }).rest,
+);
+for (let n of [1, 2, 5, 11, 20, 49, 101])
+  for (let pressure of [0, 1, 4]) {
+    const floor = { n, pressure };
+    for (let type = 0; type < 4; type++) {
+      const max = vitality({ type }, floor),
+        e = { type, hp: max, max };
+      for (let power of [1, 1.6, 10, 100])
+        for (let w = 0; w < 3; w++) {
+          const p = { power, blade: w === 1, gun: w === 2 };
+          const regular = resolveHit(p, e, floor, 0.99),
+            crit = resolveHit(p, e, floor, 0);
+          assert(!regular.critical && regular.damage < max);
+          assert(crit.critical && crit.damage > regular.damage);
+          assert.equal(
+            resolveHit(p, e, floor, weaponFor(p).crit).critical,
+            false,
+          );
+        }
+    }
+  }
+for (let depth of [1, 2, 3, 5, 7, 12, 19]) {
+  const f = generate(345, depth),
+    p = { ...f.spawn };
+  for (const e of f.enemies) e.hp = e.max = vitality(e, f);
+  const spawn = (e) => {
+    assert(dist(e, p) >= 9);
+    assert(!f.solid(e.x, e.z));
+    assert(!e.summon);
+    e.hp = e.max = vitality(e, f);
+    f.enemies.push(e);
+  };
+  if (f.safe || f.village) {
+    assert(!escalate(f, p, 999, spawn));
+    assert.equal(f.age, 0);
+    continue;
+  }
+  let e = f.enemies[0];
+  const hp = e.max;
+  e.hp = Math.floor(e.hp / 2);
+  assert(!escalate(f, p, 89.9, spawn));
+  assert(!escalate(f, { ...p, lock: {} }, 99, spawn));
+  for (let i = 1; i <= 4; i++) {
+    const count = f.enemies.length;
+    assert(escalate(f, p, i === 1 ? 0.11 : 60, spawn));
+    assert.equal(f.pressure, i);
+    assert(f.enemies.length > count);
+    assert(Math.abs(e.hp / e.max - 0.5) < 0.045);
+  }
+  assert(e.max > hp);
+  assert(!escalate(f, p, 380, spawn));
+}
+console.log(
+  "Critical-only one-shots, ranged dodges, wall collisions, interruption and four pressure waves passed",
+);

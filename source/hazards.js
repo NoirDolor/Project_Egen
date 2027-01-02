@@ -113,7 +113,7 @@ export function advanceSeal(f, p, dt, spawn) {
       continue;
     spawn({
       ...q,
-      type: [1, 0, 0, 1, 1, 1, 2, 0, 1, 0][t.sent],
+      type: [1, 0, 0, 1, 1, 1, 1, 0, 1, 0][t.sent] ? f.residents[0] : 0,
       summon: true,
       arrival: 0.44,
     });

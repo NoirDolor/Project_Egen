@@ -72,7 +72,7 @@ export function stagger(e, p, move) {
 }
 export function fight(e, f, p, dt, move, hurt, cue) {
   const k = e.type,
-    m = moves[k],
+    m = moveFor(e),
     d = distance(e, p),
     dx = p.x - e.x,
     dz = p.z - e.z;
@@ -80,7 +80,7 @@ export function fight(e, f, p, dt, move, hurt, cue) {
     e[field] = Math.max(0, e[field] - dt);
   e.walk = Math.max(0, e.walk - 6 * dt);
   if (e.stun) return;
-  const strike = () => hurt(m.damage + f.n * 0.45, e);
+  const strike = () => hurt(enemyDamage(f, m), e);
   if (e.leap) {
     const step = Math.min(dt, e.leap);
     move(
@@ -104,6 +104,25 @@ export function fight(e, f, p, dt, move, hurt, cue) {
     e.wind = 0;
     e.strike = 0.32;
     e.delay = m.rest;
+    if (e.ranged) {
+      cue("launch", e);
+      const ux = Math.sin(e.aim),
+        uz = Math.cos(e.aim);
+      p.shots.push({
+        x: e.x,
+        z: e.z,
+        ux,
+        uz,
+        age: 0,
+        y: m.height,
+        speed: m.velocity,
+        r: m.radius,
+        heavy: k === 2,
+        damage: enemyDamage(f, m),
+        source: e,
+      });
+      return;
+    }
     cue("strike", e);
     if (k === 1) {
       e.leap = 0.32;
@@ -126,7 +145,12 @@ export function fight(e, f, p, dt, move, hurt, cue) {
     }
     return;
   }
-  if (e.strike || (d > 12 && !e.summon) || !f.visible(e, p)) return;
+  if (
+    e.strike ||
+    (d > (e.reinforcement ? 26 : e.ranged ? m.reach + 2 : 12) && !e.summon) ||
+    !f.visible(e, p)
+  )
+    return;
   const dir = Math.atan2(dx, dz);
   const gap = dir - (e.facing ?? dir);
   e.facing =
@@ -137,6 +161,16 @@ export function fight(e, f, p, dt, move, hurt, cue) {
     );
   if (d <= m.reach && !e.delay) {
     e.aim = e.facing = dir;
+    if (e.ranged) {
+      // Telegraph only the unobstructed portion of the locked firing lane.
+      let len = 0;
+      while (
+        len < m.reach &&
+        !f.solid(e.x + Math.sin(dir) * len, e.z + Math.cos(dir) * len, m.radius)
+      )
+        len += 0.25;
+      e.lane = len;
+    }
     e.casting = true;
     e.velocity = Math.min(4.05, Math.max(1.1, d - 0.26)) / 0.32;
     e.side *= -1;
@@ -166,6 +200,11 @@ export function warning(e, emit) {
   const theta = e.aim;
   const mark = (angle, r) =>
     emit(e.x + Math.sin(angle) * r, e.z + Math.cos(angle) * r, angle);
+  if (e.ranged) {
+    for (let i = 1; i <= 28; i++)
+      mark(theta, ((e.lane || moveFor(e).reach) * i) / 28);
+    return;
+  }
   if (k === 1) {
     for (const s of [-1, 1])
       for (let i = 0; i <= 8; i++) {
@@ -184,4 +223,137 @@ export function warning(e, emit) {
         mark(theta + a, r);
       }
   }
+}
+
+// The melee family determines animation, sound and essence. Its ranged
+// variant has its own timing and a committed, non-tracking projectile.
+const thorn = {
+  name: "Thorn dart",
+  reach: 12,
+  speed: 2.1,
+  damage: 6,
+  prepare: 0.64,
+  rest: 1.02,
+  velocity: 10.5,
+  height: 0.79,
+  radius: 0.105,
+};
+const kiln = {
+  name: "Kiln shot",
+  reach: 14,
+  speed: 1.32,
+  damage: 23,
+  prepare: 1.24,
+  rest: 3.25,
+  velocity: 7.8,
+  height: 1.18,
+  radius: 0.22,
+};
+export const moveFor = (e) =>
+  e.ranged ? (e.type === 1 ? thorn : kiln) : moves[e.type];
+function enemyDamage(f, m) {
+  return (m.damage + f.n * 0.45) * (1 + 0.105 * (f.pressure || 0));
+}
+export function advanceShots(f, p, dt, hurt, impact) {
+  for (let i = p.shots.length - 1; i >= 0; i--) {
+    const b = p.shots[i];
+    const steps = Math.max(1, Math.ceil((b.speed * dt) / 0.09));
+    for (let j = 0; j < steps; j++) {
+      const step = (b.speed * dt) / steps;
+      b.age += dt / steps;
+      b.x += b.ux * step;
+      b.z += b.uz * step;
+      const wall = f.solid(b.x, b.z, b.r);
+      const hit = !wall && p.y < b.y + b.r && distance(p, b) < 0.34 + b.r;
+      if (wall || hit || b.age * b.speed > 19) {
+        p.shots.splice(i, 1);
+        if (hit) hurt(b.damage, b.source);
+        if (wall || hit) impact(b);
+        break;
+      }
+    }
+  }
+}
+
+export const weapons = [
+  { name: "Rusty sword", base: 18, crit: 0.08, cool: 0.42 },
+  {
+    name: "Tempered sword",
+    base: 42,
+    crit: 0.14,
+    cool: 0.42,
+    price: 95,
+    depth: 5,
+  },
+  { name: "Revolver", base: 96, crit: 0.18, cool: 0.64, price: 145, depth: 10 },
+];
+export const weaponFor = (p) => weapons[p.gun ? 2 : p.blade ? 1 : 0];
+export function resolveHit(p, e, f, roll) {
+  const weapon = weaponFor(p),
+    critical = roll < weapon.crit;
+  const resist =
+    Math.min(0.18, Math.max(0, f.n - 1) * 0.005) + 0.035 * (f.pressure || 0);
+  const raw = Math.max(
+    1,
+    Math.round(weapon.base * p.power * (critical ? 2 : 1) * (1 - resist)),
+  );
+  // Also applies on revisits with stacked Bloodlust. Only critical strikes
+  // can break a fresh monster's guard and kill it outright.
+  const guarded = !critical && e.hp === e.max && raw > Math.floor(0.9 * e.max);
+  return { critical, guarded, damage: guarded ? Math.floor(0.9 * e.max) : raw };
+}
+export const vitality = (e, f) =>
+  Math.round(
+    [41, 35, 64, 195][e.type] *
+      (1 + 0.092 * f.n) *
+      (1 + 0.09 * (f.pressure || 0)),
+  );
+export const nextPulse = (f) => 90 + 60 * f.pressure;
+export function escalate(f, p, dt, spawn) {
+  if (f.safe || f.village || f.pressure >= 4 || p.lock) return false;
+  f.age += dt;
+  if (f.age < nextPulse(f)) return false;
+  f.pressure++;
+  for (const e of f.enemies) {
+    const max = vitality(e, f);
+    e.hp = Math.max(1, Math.round((e.hp * max) / e.max));
+    e.max = max;
+  }
+  // Prefer blind corners. A clear field still gets distant arrivals. Never
+  // spawn on a trap, chest, exit, player or another creature.
+  const sites = [];
+  for (const [i, j] of f.queue) {
+    const q = { x: i * 4, z: j * 4 },
+      d = distance(q, p);
+    if (
+      d < 9 ||
+      d > 26 ||
+      distance(q, f.exit) < 5 ||
+      f.stations.some((s) => distance(s, q) < 5) ||
+      f.traps.some((t) => distance(t, q) < (t.type === 2 ? 7 : 3)) ||
+      f.statues.some((s) => distance(s, q) < 2.5)
+    )
+      continue;
+    const seen = f.visible(q, p);
+    if (seen && d < 13) continue;
+    sites.push({ ...q, rank: d + (seen ? 7 : 0) });
+  }
+  sites.sort((a, b) => a.rank - b.rank);
+  let sent = 0;
+  for (const q of sites) {
+    if (
+      sent >= Math.min(4, 1 + Math.floor(f.n / 10) + Math.floor(f.pressure / 2))
+    )
+      break;
+    if (f.enemies.some((e) => distance(e, q) < 4.5)) continue;
+    spawn({
+      x: q.x,
+      z: q.z,
+      type: f.residents[sent % f.residents.length],
+      arrival: 0.86,
+      reinforcement: true,
+    });
+    sent++;
+  }
+  return true;
 }

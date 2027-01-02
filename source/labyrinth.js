@@ -27,15 +27,27 @@ export function generate(seed, n) {
             ? 1
             : n === 3
               ? 2
-              : Math.floor(r() * 3);
+              : Math.floor(
+                  random(Math.imul(seed, 2654435761) + n * 105371)() * 3,
+                );
   const name = [
     "The Sunken Keep",
     "Fields of Glass",
     "Cinder Hollow",
-    "Haven of Ash",
+    "Stillwater Grove",
     "Bellfall",
   ][kind];
-  const size = safe ? 7 : Math.min(23, 11 + 2 * Math.floor(n / 4));
+  // Odd sizes keep the entry centred. Bellfall has hand-authored coordinates.
+  const extent = random(Math.imul(seed, 1597334677) + n * 4177);
+  const size =
+    safe || village
+      ? 13
+      : kind === 1
+        ? Math.min(
+            33,
+            23 + 2 * Math.floor(n / 6) + 2 * Math.floor(extent() * 3),
+          )
+        : Math.min(25, 13 + 2 * Math.floor(n / 4));
   const grid = Array.from({ length: size }, () => Array(size).fill(0)),
     mid = (size - 1) / 2;
   const start = [mid, size - 2],
@@ -66,8 +78,18 @@ export function generate(seed, n) {
   }
   for (let z = 1; z < size - 1; z++)
     for (let x = 1; x < size - 1; x++) {
-      if (safe || r() < [0.12, 0.65, 0.31][kind]) clear(x, z);
+      if (safe || r() < [0.12, 0.84, 0.31][kind]) clear(x, z);
     }
+  // Glades connected by a sweep of open ground, with scattered
+  // pockets of stone left at the margins. Break up long lines of sight.
+  if (kind === 1) {
+    const bend = extent() * 2 * Math.PI;
+    for (let j = 1; j < size - 1; j++) {
+      const centre = mid + Math.sin(j * 0.29 + bend) * mid * 0.39;
+      for (let i = 1; i < size - 1; i++)
+        if (Math.abs(i - centre) < 2.8 + Math.cos(j * 0.57) * 1.6) clear(i, j);
+    }
+  }
   for (let z = size - 5; z < size - 1; z++)
     for (let x = mid - 1; x <= mid + 1; x++) clear(x, z);
   // Expand one existing junction into a chamber before computing navigation.
@@ -194,6 +216,8 @@ export function generate(seed, n) {
   }
   const enemies = [],
     traps = [];
+  // Hollows wander the entire labyrinth. The other two families have a home.
+  const residents = [[0], [1, 1, 0], [2, 0], [], []][kind];
   if (!safe && !village) {
     const budget = Math.min(
       3 + Math.floor(n / 2),
@@ -255,9 +279,67 @@ export function generate(seed, n) {
     spots = spots.filter((q) =>
       traps.every((t) => dist(q, t) > (t.type === 2 ? 6 : 0)),
     );
-    if (n % 5 === 4 && spots.length) enemies.push({ ...take(), type: 3 });
-    for (let i = 0; i < Math.min(5 + n, 21) && spots.length; i++)
-      enemies.push({ ...take(), type: i === 0 ? kind : Math.floor(r() * 3) });
+    // Fields are much larger. Spread their inhabitants apart, keeping some
+    // close to likely routes and guarding the surrounding meadow as well.
+    const field = kind === 1;
+    if (field) spots = spots.filter((q) => dist(q, spawn) > 12);
+    // Pre-index cells within one cardinal step of the path. No repeated
+    // distance scans across the entire field for each resident.
+    const nearPath = new Set();
+    const key = (x, z) => x + z * size * S;
+    if (field)
+      for (const { x, z } of route(spawn)) {
+        nearPath.add(key(x, z));
+        for (const [dx, dz] of dirs) nearPath.add(key(x + S * dx, z + S * dz));
+      }
+    function inhabit(type, nearTrail) {
+      let q;
+      if (field) {
+        const close =
+          nearTrail && spots.filter((v) => nearPath.has(key(v.x, v.z)));
+        q = pick(close?.length ? close : spots);
+        spots = spots.filter((v) => dist(q, v) >= 8);
+      } else q = take();
+      enemies.push({ ...q, type });
+    }
+    if (n % 5 === 4 && spots.length) inhabit(3, true);
+    const count = field
+      ? Math.min(26, 12 + Math.floor(n / 2) + (size - 23) / 2)
+      : Math.min(5 + n, 21);
+    for (let i = 0; i < count && spots.length; i++)
+      inhabit(
+        i === 0 || (field && i === 1) ? kind : pick(residents),
+        i % 3 === 0,
+      );
+  }
+  // Keep the starting formations reproducible and put shooters outside
+  // their firing range at the entrance. Preserve at least one melee native.
+  if (kind === 1 || kind === 2) {
+    const natives = enemies.filter((e) => e.type === kind);
+    if (natives.length === 1) {
+      const other = enemies.find((e) => e.type === 0);
+      if (other) {
+        other.type = kind;
+        natives.push(other);
+      }
+    }
+    const candidates = natives
+      .filter((e) => dist(e, spawn) > 16)
+      .sort((a, b) => dist(a, spawn) - dist(b, spawn));
+    const limit = Math.min(
+      Math.ceil(natives.length / 4),
+      Math.max(1, natives.length - 1),
+      3,
+    );
+    for (const e of candidates.slice(0, limit)) e.ranged = true;
+    // Guarantee a first encounter in the Hollow when all its natives are too close.
+    if (!candidates.length && n === 3) {
+      const far = enemies.find((e) => dist(e, spawn) > 16);
+      if (far) {
+        far.type = 2;
+        far.ranged = true;
+      }
+    }
   }
   const stations = village
     ? []
@@ -266,19 +348,27 @@ export function generate(seed, n) {
           {
             kind: "shrine",
             label: "Purification shrine",
-            x: 7,
-            z: 15,
+            x: 17,
+            z: 35,
             color: 0x23c4b4,
           },
           {
             kind: "market",
             label: "Arms merchant",
-            x: 17,
-            z: 15,
+            x: 31,
+            z: 35,
             color: 0xd95532,
           },
-          { kind: "monk", label: "Blind monk", x: 7, z: 8, color: 0xe1b855 },
-          { kind: "travel", label: "Waygate", x: 17, z: 8, color: 0x9172da },
+          {
+            kind: "monk",
+            label: "Blind monk",
+            x: 19,
+            z: 23,
+            home: 19,
+            phase: 0,
+            color: 0xe1b855,
+          },
+          { kind: "travel", label: "Waygate", x: 31, z: 23, color: 0x9172da },
         ]
       : n >= 2
         ? [
@@ -290,27 +380,32 @@ export function generate(seed, n) {
             },
           ]
         : [];
-  // Leave the main routes open. The first effigy is always near the entry.
-  const carvings = random(seed + n * 491);
-  const statues = safe
-    ? []
-    : queue
-        .filter(
-          ([i, j]) =>
-            (i === mid && j === size - 3) ||
-            (j < size - 4 &&
-              carvings() < 0.063 &&
-              dist(point([i, j]), exit) > 4),
-        )
-        .map(([i, j]) => ({
-          x: i * S + 1.39,
-          z: j * S - 1.36,
-          statue: true,
-          yaw: 0,
-        }));
-  for (let i = statues.length - 1; i >= 0; i--)
-    if (traps.some((t) => dist(t, statues[i]) < (t.type === 2 ? 6.6 : 2.35)))
-      statues.splice(i, 1);
+  // One introduction, then a single rare sighting on some Keep floors.
+  const carvings = random(Math.imul(seed, 2246822519) + n * 9419);
+  const statues = [];
+  if (kind === 0 && (n === 1 || carvings() < 0.38)) {
+    const options =
+      n === 1
+        ? [[mid, size - 3]]
+        : queue.filter(
+            ([i, j]) =>
+              j < size - 4 && dist(point([i, j]), exit) > 6 && !open(i + 1, j),
+          );
+    const available = options
+      .map(([i, j]) => ({
+        x: i * S + 1.39,
+        z: j * S - 1.36,
+        statue: true,
+        yaw: 0,
+      }))
+      .filter(
+        (o) =>
+          traps.every((t) => dist(t, o) >= (t.type === 2 ? 6.6 : 2.35)) &&
+          stations.every((t) => dist(t, o) > 3),
+      );
+    if (available.length)
+      statues.push(available[Math.floor(carvings() * available.length)]);
+  }
   if (village) {
     statues.length = 0;
     for (const x of [19.09, 28.91])
@@ -366,6 +461,18 @@ export function generate(seed, n) {
   return {
     village,
     houses,
+    trees: safe
+      ? [
+          [10, 36],
+          [38, 36],
+          [11, 21],
+          [37, 21],
+          [18, 10],
+          [30, 10],
+          [6, 8],
+          [41, 8],
+        ]
+      : [],
     relics,
     statues,
     stations,
@@ -384,6 +491,10 @@ export function generate(seed, n) {
     solid,
     visible,
     enemies,
+    residents,
+    pressure: 0,
+    age: 0,
+    blessingRoll: random(Math.imul(seed, 1013904223) + n * 17749),
     traps,
     r,
   };

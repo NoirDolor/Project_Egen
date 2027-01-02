@@ -13,7 +13,7 @@ const bone = 0xe8cc91,
   gold = 0xdca849,
   iron = 0x353449,
   dark = 0x191522;
-function template(kind) {
+function template(kind, ranged) {
   const { root, joint, part, spike, ember, finish } = sculpt();
   const imp = kind === 1,
     ash = kind === 2,
@@ -706,13 +706,85 @@ function template(kind) {
     }
   }
 
+  if (ranged) {
+    const crown = joint(
+      body,
+      "crown",
+      0,
+      imp ? 0.39 : 1.24,
+      imp ? -0.21 : -0.44,
+    );
+    const charge = joint(body, "charge", 0, imp ? 0.14 : 0.1, imp ? 1.1 : 1.14);
+    const tint = imp ? 0x5dffee : 0xff462c;
+    if (imp) {
+      for (let n = -3; n <= 3; n++) {
+        const a = n * 0.385;
+        part(
+          crown,
+          tip,
+          0x14516c,
+          0.46 * Math.sin(a),
+          0.46 * Math.cos(a),
+          0,
+          0.216,
+          0.95,
+          0.242,
+          0,
+          -a,
+        );
+        ember(
+          crown,
+          tint,
+          0.84 * Math.sin(a),
+          0.84 * Math.cos(a),
+          0,
+          0.157,
+          0.419,
+          0.17,
+          -a,
+        );
+      }
+    } else {
+      part(crown, ring, 0xaa2722, 0, 0, 0, 1.15, 1.15, 1.16);
+      for (let n = 0; n < 12; n++) {
+        const a = (pi * n) / 6;
+        part(
+          crown,
+          block,
+          gold,
+          1.12 * Math.sin(a),
+          1.12 * Math.cos(a),
+          0,
+          0.18,
+          0.32,
+          0.31,
+          0,
+          -a,
+        );
+        ember(
+          crown,
+          tint,
+          1.33 * Math.sin(a),
+          1.33 * Math.cos(a),
+          0,
+          0.17,
+          0.73,
+          0.23,
+          -a,
+        );
+      }
+    }
+    ember(charge, tint, 0, 0, 0, 0.39, 0.39, 0.39);
+    part(charge, ring, 0xfff3bc, 0, 0, 0, 0.33, 0.33, 0.33, 0, 0, 0, true);
+  }
   return finish();
 }
 // Materials are shared by all instances. Never tint every enemy when one is hit.
 const bright = new WeakMap();
 export function rig(e) {
-  if (!assets.has(e.type)) assets.set(e.type, template(e.type));
-  const root = assets.get(e.type).clone();
+  const key = e.type + (e.ranged ? 4 : 0);
+  if (!assets.has(key)) assets.set(key, template(e.type, e.ranged));
+  const root = assets.get(key).clone();
   const joints = {};
   root.traverse((o) => {
     if (o.name) joints[o.name] = o;
@@ -817,6 +889,15 @@ export function pose(e, p, t) {
         0.14 * Math.sin(t * 3 + s) + 0.4 * walk + 0.31 * wind;
       j["veil" + s].rotation.z =
         s * (0.03 + 0.15 * wind + 0.11 * Math.sin(t * 2.7 + s));
+    }
+  }
+  if (j.crown) {
+    j.crown.rotation.z = k === 1 ? 0.17 * idle : t * 0.51 + wind * 1.76;
+    j.charge.visible = !!e.casting;
+    j.charge.scale.setScalar(0.28 + wind * (k === 1 ? 0.57 : 1.19));
+    if (e.casting) {
+      j.body.rotation.x = -wind * 0.12;
+      j.head.rotation.x = wind * 0.11;
     }
   }
   react(e, p);

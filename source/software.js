@@ -84,7 +84,17 @@ export function software(canvas) {
         objects.push({ ...p, x: p.x + 1.6, z: p.z + 1.47, candles: true });
       if (f.kind === 1 && !f.open(x + 1, z))
         objects.push({ ...p, x: p.x + 1.52, glass: true });
-      if (f.safe && z === 3) objects.push({ ...p, lantern: true });
+      if (f.safe) {
+        if (x === 6 && [3, 5, 7, 10].includes(z))
+          for (const s of [-1, 1])
+            objects.push({
+              ...p,
+              x: p.x + s * 2.54,
+              z: z === 10 ? 38 : p.z,
+              lantern: true,
+            });
+        if ((x + z) % 2 === 1 && x !== 6) objects.push({ ...p, flowers: true });
+      }
       if (f.kind === 1 && (x + z) % 3 === 0)
         objects.push({ ...p, x: p.x - 0.9, flowers: true });
       if (f.kind === 2 && (x + z) % 3 === 0)
@@ -103,7 +113,7 @@ export function software(canvas) {
     sin = Math.sin(p.yaw);
     horizon = h * (0.5 + p.pitch * 0.64) + Math.sin(p.step) * 2;
     const k = f.kind,
-      field = k === 1,
+      field = k === 1 || f.safe,
       eye = p.eye > 0,
       base = [
         [87, 103, 135],
@@ -131,7 +141,7 @@ export function software(canvas) {
       );
       const a = p.x + d * (sin - (w * 0.5 * cos) / lens),
         b = p.z + d * (-cos - (w * 0.5 * sin) / lens);
-      const fade = 1 / (1 + d * 0.052),
+      const fade = 1 / (1 + d * (field ? 0.023 : 0.052)),
         sky =
           (field ||
             (f.village && !(p.x >= 10 && p.x < 18 && p.z >= 34 && p.z < 38))) &&
@@ -139,7 +149,9 @@ export function software(canvas) {
       const value = sky
         ? f.village
           ? [64 - 47 * fade, 76 - 52 * fade, 116 - 63 * fade]
-          : [90 + 130 * fade, 145 + 80 * fade, 188 + 47 * fade]
+          : f.safe
+            ? [149 + 106 * fade, 169 + 51 * fade, 212 - 21 * fade]
+            : [90 + 130 * fade, 145 + 80 * fade, 188 + 47 * fade]
         : colors;
       for (let x = 0; x < w; x++) {
         const u = (a + (x * d * cos) / lens + 512) % 1,
@@ -188,15 +200,20 @@ export function software(canvas) {
           }
         }
         if (f.safe && floor) {
-          const offset = Math.abs(a + (x * d * cos) / lens - 12),
-            along = b + (x * d * sin) / lens;
-          if (offset < 1.39 && along >= 4 && along < 20) {
-            const trim =
-              Math.abs(offset - 1.2) < 0.035 ||
-              (Math.abs((along % 2) - 1) < 0.03 && offset < 0.19);
-            pixels[ix] = (trim ? 240 : 133) * fade;
-            pixels[ix + 1] = (trim ? 178 : 38) * fade;
-            pixels[ix + 2] = (trim ? 83 : 46) * fade;
+          const wx = a + (x * d * cos) / lens,
+            wz = b + (x * d * sin) / lens;
+          const main = Math.abs(wx - 24) < 1.26;
+          const side =
+            Math.min(Math.abs(wz - 35), Math.abs(wz - 23)) < 0.85 &&
+            Math.abs(wx - 24) < 6.8;
+          if (main || side) {
+            const edge = main
+              ? Math.abs(wx - 24) < 0.028 || wz % 1.4 < 0.042
+              : wx % 1.4 < 0.048;
+            const light = (edge ? 0.53 : 1) * fade * (0.89 + noise);
+            pixels[ix] = 197 * light;
+            pixels[ix + 1] = 174 * light;
+            pixels[ix + 2] = 152 * light;
           }
         }
         pixels[ix + 3] = 255;
@@ -215,21 +232,61 @@ export function software(canvas) {
       }
     }
     if (field) {
-      aura(w * 0.7, horizon - h * 0.32, h * 0.28, "#fffcc2");
-      loop(w * 0.7, horizon - h * 0.32, h * 0.05, h * 0.05, "#fffbd7");
-      if (p.awake) {
-        poly(
-          "#fca636",
-          w * 0.55,
-          horizon - h * 0.32,
-          w * 0.7,
-          horizon - h * 0.44,
-          w * 0.85,
-          horizon - h * 0.32,
-          w * 0.7,
-          horizon - h * 0.2,
-        );
-        rect(w * 0.69, horizon - h * 0.415, w * 0.02, h * 0.19, "#180c24");
+      // Keep the horizon and sun fixed in the world when turning.
+      for (let x = 0; x < w; x += 2) {
+        const angle = p.yaw + Math.atan((x - w * 0.5) / lens);
+        const arc = (angle * 54) / (pi * 2),
+          pier = Math.abs(arc - Math.floor(arc) - 0.5);
+        const peak =
+          0.19 +
+          0.044 * Math.sin(9 * angle) +
+          0.029 * Math.sin(24 * angle + 0.7) +
+          0.017 * Math.sin(47 * angle) +
+          0.008 * Math.sin(94 * angle);
+        rect(x, horizon - peak * lens, 2, peak * lens + 1, "#98abb6");
+        if (!f.safe && Math.sin(Math.floor(arc) * 0.86 + 0.7) >= -0.56) {
+          const top = pier > 0.439 ? 0.248 : 0.221;
+          const gap =
+            pier > 0.41 ? 0 : 0.15 + Math.sqrt(0.42 ** 2 - pier ** 2) * 0.118;
+          rect(x, horizon - top * lens, 2, (top - gap) * lens, "#647a8a");
+          rect(x, horizon - top * lens, 2, 0.008 * lens, "#adb6b6");
+        }
+        const ridge =
+          0.102 +
+          0.029 * Math.sin(6 * angle) +
+          0.017 * Math.sin(27 * angle) +
+          0.012 * Math.sin(87 * angle);
+        rect(x, horizon - ridge * lens, 2, ridge * lens + 1, "#537667");
+      }
+      const sun = project({ x: p.x + 8, z: p.z - 22 });
+      if (sun.d > 6) {
+        const u = lens / sun.d,
+          y = horizon - 10.56 * u;
+        aura(sun.x, y, 7 * u, "#fffcc2");
+        c.fillStyle = "#fffbd7";
+        c.beginPath();
+        c.arc(sun.x, y, 1.27 * u, 0, pi * 2);
+        c.fill();
+        if (!f.safe && p.awake === true && eye) {
+          const open = 1 - 0.89 * Math.max(0, Math.cos(t * 0.87)) ** 140;
+          c.save();
+          c.translate(sun.x, y);
+          c.scale(u, u * open);
+          for (let q = 0; q < 2; q++) {
+            const a = q ? 11 : 12,
+              b = q ? 4.3 : 5.5;
+            c.fillStyle = q ? "#ffb138" : "#391d38";
+            c.beginPath();
+            c.moveTo(-a, 0);
+            c.quadraticCurveTo(0, -2 * b, a, 0);
+            c.quadraticCurveTo(0, 2 * b, -a, 0);
+            c.fill();
+          }
+          aura(0, 0, 5, "#f87015");
+          loop(0, 0, 3.95, 3.95, "#73362a");
+          poly("#1b0c21", 0, -4.4, 1.05, 0, 0, 4.4, -1.05, 0);
+          c.restore();
+        }
       }
     }
     for (let x = 0; x < w; x += 2) {
@@ -309,6 +366,12 @@ export function software(canvas) {
         continue;
       }
       rect(x, top, 2, bottom - top + 1, rgb);
+      if (f.safe) {
+        const ht = unit * (1.12 + 0.27 * Math.cos(u * 3));
+        rect(x, bottom - ht, 2, ht + 1, "#517747");
+        rect(x, bottom - ht * 0.59, 2, ht * 0.59 + 1, "#31583a");
+        continue;
+      }
       if (field) {
         const ridge =
           Math.sin(u * 2.7) * 0.33 +
@@ -378,6 +441,19 @@ export function software(canvas) {
             rect(x, bottom - y * unit, 2, unit * 0.021, "#ab977eac");
           }
           let off = Math.abs((u % 4) - 2);
+          if ((i + j) % 4 === 1 && off < 0.49) {
+            const len = 1.18 + (0.49 - off) * 0.96;
+            rect(
+              x,
+              bottom - 4.23 * unit,
+              2,
+              unit * len,
+              off > 0.41 ? "#b79358" : "#692536",
+            );
+            rect(x, bottom + (len - 4.36) * unit, 2, 0.046 * unit, "#ba9150");
+            if (off < 0.03 || Math.abs(off - 0.18) < 0.025)
+              rect(x, bottom - 3.91 * unit, 2, 0.45 * unit, "#c59c5a");
+          }
           if ((i + j) % 3 === 0 && off < 1) {
             if (off > 0.84)
               rect(x, bottom - 2.63 * unit, 2, unit * 2.1, "#161625ca");
@@ -453,7 +529,7 @@ export function software(canvas) {
       ...objects,
       ...(p.fallen || []),
       ...f.enemies,
-      ...f.stations,
+      ...f.stations.filter((o) => !o.art),
       f.exit,
     ];
     // Project both ends of the mechanism. Break long lines into short segments
@@ -667,7 +743,7 @@ export function software(canvas) {
             ? 2.6
             : o.hp || o.fall
               ? 1.22
-              : o.kind && o.kind !== "relic"
+              : o.kind === "market"
                 ? 2.8
                 : 1.8,
         );
@@ -875,21 +951,9 @@ export function software(canvas) {
           rect(-1.58, -1.11, 3.16, 0.13, "#c6884a");
           rect(-0.58, -0.96, 1.16, 0.94, color);
           poly("#ffd695", 0, -0.89, -0.25, -0.51, 0, -0.15, 0.25, -0.51);
-          if (o.kind === "monk" || o.kind === "market") {
-            rect(-0.41, -1.58, 0.82, 0.47, color);
-            rect(-0.26, -2, 0.52, 0.52, "#ba805b");
-            rect(-0.28, -1.83, 0.56, 0.11, "#211a24");
-            if (o.kind === "monk")
-              poly("#bf914e", -0.51, -1.96, 0, -2.23, 0.51, -1.96);
-            else
-              for (let s of [-1, 1]) {
-                rect(s * 0.91, -2, 0.08, 0.87, "#c0d0d8");
-                rect(s * 0.91 - 0.13, -1.47, 0.34, 0.067, "#b3955a");
-              }
-          } else {
-            loop(0, -1.68, 0.47, 0.47, color);
-            aura(0, -1.68, 0.67, color + "80");
-            poly(color, 0, -2.08, 0.16, -1.68, 0, -1.26, -0.16, -1.68);
+          for (let s of [-1, 1]) {
+            rect(s * 0.91, -2, 0.08, 0.87, "#c0d0d8");
+            rect(s * 0.91 - 0.13, -1.47, 0.34, 0.067, "#b3955a");
           }
         }
       } else if (o.lamp) {
@@ -962,10 +1026,11 @@ export function software(canvas) {
           poly("#d6f3d2", u - 0.33, v * 0.64, u * 1.67, v, u - 0.23, v * 0.66);
         }
       } else if (o.lantern) {
-        rect(-0.012, -5, 0.024, 1.4, "#36201e");
-        rect(-0.21, -4.06, 0.42, 0.68, "#ab351b");
-        rect(-0.22, -3.94, 0.44, 0.42, "#ffcd7f");
-        aura(0, -3.72, 1.33, "#ffab4799");
+        rect(-0.105, -0.88, 0.21, 0.88, "#49333a");
+        rect(-0.265, -0.91, 0.53, 0.1, "#3c2629");
+        rect(-0.18, -1.33, 0.36, 0.42, "#ffdb8e");
+        poly("#5f3531", -0.43, -1.33, 0, -1.65, 0.43, -1.33);
+        aura(0, -1.13, 0.92, "#ffa84d99");
       } else if (o.flowers) {
         for (let q = 0; q < 6; q++) {
           const x = q * 0.132 - 0.4,
@@ -1161,7 +1226,13 @@ export function software(canvas) {
       for (let i = 0; i < 48; i++) {
         const x = (w + i * 52.27 + Math.sin(t * 0.53 + i) * 21) % w,
           y = (i * 93.35 + t * (field ? 9 : 14)) % h;
-        rect(x, y, 1.65, 1.24, field ? "#fff5bebb" : "#cde3f08e");
+        rect(
+          x,
+          y,
+          1.65,
+          1.24,
+          f.safe ? "#ffbcccdd" : field ? "#fff5bebb" : "#cde3f08e",
+        );
       }
     }
     if (!field) {

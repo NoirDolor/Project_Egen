@@ -729,3 +729,116 @@ input {
 #cross {
   transform-origin: 0 0;
 }
+#seed {
+  width: 10.6em;
+  border: 1px solid var(--line);
+  background: #090910;
+  color: var(--paper);
+  font:
+    15px "IBM Plex Mono",
+    monospace;
+  letter-spacing: 0.13em;
+  padding: 0.45em 0.75em;
+  user-select: text;
+}
+#seed:focus {
+  outline: 1px solid var(--gold);
+}
+.seedNote {
+  font-size: 17px;
+  color: #d8cab2;
+  margin: 0.3em 0 0.7em;
+}
+#vessel:not(:empty) {
+  width: clamp(226px, 19vw, 305px);
+  padding: 8px 12px 9px;
+  background: linear-gradient(105deg, #0d0a16a1, #0a0b17e0);
+  border-top: 1px solid;
+  border-image: linear-gradient(to left, #d6ad6e, #b7986c18) 1;
+  color: #f9dfad;
+}
+.vhead,
+.stores {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.vhead {
+  font-size: clamp(15px, 1.18vw, 21px);
+  letter-spacing: 0.08em;
+}
+.vhead small,
+.stores,
+#harvest {
+  font:
+    clamp(12px, 0.91vw, 16px) "IBM Plex Mono",
+    monospace;
+  color: #9beae9;
+  letter-spacing: 0;
+}
+.well {
+  position: relative;
+  height: 7px;
+  margin: 6px 0 9px;
+  background: #101720;
+  outline: 1px solid #5d827e;
+  outline-offset: 1px;
+}
+.well i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#ddffff, #56ccc8 39%, #198e88);
+  box-shadow: 0 0 9px #66ffe64a;
+}
+.well:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(var(--charge) - 1.5px),
+    #0c121bcb calc(var(--charge) - 1.5px) var(--charge)
+  );
+}
+.stores {
+  color: #e6abff;
+}
+.stores span:last-child {
+  color: #a7dbff;
+  margin-left: auto;
+}
+.stores b {
+  font-weight: 400;
+  color: #fff;
+}
+#wisps,
+#wisps svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#harvest:not(:empty) {
+  right: 3%;
+  padding: 4px 12px 5px 36px;
+  font-size: clamp(15px, 1.14vw, 20px);
+  background: linear-gradient(90deg, transparent, #130d20de 28%);
+}
+@media (max-width: 1080px) {
+  #alert:not(:empty) {
+    max-width: 46vw;
+    top: 20%;
+    padding: 6px 15px;
+  }
+}
+#pulse:not(:empty) {
+  left: 3%;
+  top: calc(4% + 64px);
+  color: #ffdaba;
+  letter-spacing: 0.055em;
+  font:
+    14px "IBM Plex Mono",
+    monospace;
+  background: linear-gradient(90deg, #39101ce6, #41152385);
+  padding: 0.35rem 0.75rem;
+  border-left: 2px solid #ff8c54;
+}

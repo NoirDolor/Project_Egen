@@ -319,6 +319,271 @@ export function wield(models, p, t, aspect) {
   sleeve.quaternion.setFromUnitVectors(up, elbow.normalize());
   return g;
 }
+// Stillwater Grove. One set of jointed models for WebGL and software.
+const taper = new T.CylinderGeometry(0.32, 0.5, 1, 10);
+function sanctuary(art) {
+  const { joint, part, root, finish, ember, spike } = sculpt();
+  const box = (...a) => part(root, cube, ...a);
+  const post = (...a) => part(root, drum, ...a);
+  const jade = 0x3e9c91,
+    stone = 0x787382,
+    dark = 0x302938,
+    red = 0xaa3725;
+  if (art === "shrine") {
+    // Vermilion gate, curved cap, braided rope and folded paper streamers.
+    for (const s of [-1, 1]) {
+      const x = 1.24 * s;
+      post(stone, x, 0.19, -0.6, 0.56, 0.38, 0.56);
+      post(red, x, 2.12, -0.6, 0.285, 3.9, 0.285);
+      for (const y of [0.49, 0.7, 3.14, 3.86])
+        post(brass, x, y, -0.6, 0.312, 0.085, 0.312);
+      box(ink, x, 4, -0.6, 0.53, 0.18, 0.52);
+      box(red, 1.97 * s, 4.25, -0.6, 0.99, 0.19, 0.58, 0, 0.19 * s);
+      box(dark, 1.98 * s, 4.4, -0.6, 1.08, 0.16, 0.72, 0, 0.19 * s);
+      for (let j = 0; j < 4; j++) {
+        const v = 1.22 + j * 0.14,
+          h = 0.2 + 0.18 * Math.abs(Math.sin(j * 2.1));
+        post(0xffecbd, s * v, h / 2, 0.38, 0.095, h, 0.095);
+        ember(root, 0xffad42, s * v, h + 0.075, 0.38, 0.072, 0.145, 0.072);
+      }
+    }
+    box(red, 0, 3.43, -0.6, 3.8, 0.19, 0.25);
+    box(red, 0, 4.16, -0.6, 3.07, 0.21, 0.55);
+    box(dark, 0, 4.31, -0.6, 3.04, 0.17, 0.75);
+    box(brass, 0, 3.77, -0.39, 0.53, 0.8, 0.1);
+    box(ink, 0, 3.77, -0.318, 0.46, 0.73, 0.08);
+    part(
+      root,
+      crystal,
+      0x82fff1,
+      0,
+      3.77,
+      -0.252,
+      0.24,
+      0.52,
+      0.17,
+      0,
+      0,
+      0,
+      true,
+    );
+    for (let i = -10; i <= 10; i++) {
+      const x = i * 0.119,
+        y = 2.84 + 0.23 * x * x;
+      part(
+        root,
+        ball,
+        i % 2 ? 0xc6995b : 0x996033,
+        x,
+        y,
+        -0.52,
+        0.198,
+        0.104,
+        0.111,
+        0,
+        0.42 * x,
+      );
+      if (i % 4 === 0)
+        for (let n = 0; n < 3; n++)
+          box(
+            0xfff5d9,
+            x + 0.04 * (n % 2),
+            y - 0.137 - n * 0.133,
+            -0.475,
+            0.12,
+            0.2,
+            0.02,
+            0,
+            n % 2 ? 0.56 : -0.37,
+          );
+    }
+    // Steps and a pool of jade light with a suspended drop of pure essence.
+    for (const [w, y, h, col] of [
+      [2.55, 0.066, 0.13, stone],
+      [2.22, 0.19, 0.13, dark],
+      [1.92, 0.29, 0.09, brass],
+      [1.72, 0.4, 0.16, stone],
+      [1.13, 0.66, 0.42, 0x524963],
+      [1.58, 0.89, 0.13, brass],
+      [1.94, 1.03, 0.22, jade],
+    ]) {
+      post(col, 0, y, 0.2, w, h, w);
+    }
+    part(root, drum, 0x95fff6, 0, 1.16, 0.2, 1.76, 0.045, 1.76, 0, 0, 0, true);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * pi) / 6;
+      part(
+        root,
+        crystal,
+        0x499a8c,
+        0.92 * Math.sin(a),
+        1.13,
+        0.2 + 0.92 * Math.cos(a),
+        0.32,
+        0.55,
+        0.25,
+        0.6,
+        0,
+        a,
+      );
+    }
+    const drop = joint(root, "drop", 0, 1.85, 0.2);
+    part(drop, crystal, 0x59ffe6, 0, 0, 0, 0.43, 0.91, 0.43, 0, 0, 0, true);
+    part(drop, hoop, gleam, 0, 0, 0, 0.52, 0.52, 0.52);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * pi) / 3;
+      ember(
+        drop,
+        0xc6fff7,
+        0.7 * Math.cos(a),
+        0.34 * Math.sin(3 * a + 0.5),
+        0.7 * Math.sin(a),
+        0.055,
+        0.166,
+        0.055,
+      );
+    }
+  } else if (art === "travel") {
+    for (let i = 0; i < 3; i++)
+      post(
+        i === 1 ? brass : dark,
+        0,
+        0.08 + i * 0.15,
+        0,
+        3.3 - 0.42 * i,
+        0.16,
+        3.3 - 0.42 * i,
+      );
+    const wheel = joint(root, "wheel", 0, 1.97, 0);
+    part(root, hoop, 0x59466d, 0, 1.97, 0, 1.54, 1.54, 1.54);
+    part(wheel, hoop, 0xb99aff, 0, 0, 0, 1.29, 1.29, 0.25, 0, 0, 0, true);
+    part(wheel, crystal, 0xdac6ff, 0, 0, 0, 0.38, 1.21, 0.38, 0, 0, 0, true);
+    for (let n = 0; n < 12; n++) {
+      let a = (n * pi) / 6;
+      part(
+        wheel,
+        crystal,
+        n % 3 === 0 ? 0xebd8ff : brass,
+        1.53 * Math.cos(a),
+        1.53 * Math.sin(a),
+        0.143,
+        0.17,
+        0.49,
+        0.16,
+        0,
+        a + pi * 0.5,
+        0,
+        true,
+      );
+    }
+  } else if (art === "monk" || art === "smith") {
+    const monk = art === "monk",
+      cloth = monk ? 0xd68426 : 0x812b26,
+      skin = 0xad7452;
+    const torso = joint(root, "torso", 0, 1.02, 0);
+    for (const s of [-1, 1]) {
+      const foot = joint(root, "foot" + s, 0.155 * s, 0.71, 0);
+      part(foot, drum, ink, 0, -0.29, 0, 0.21, 0.61, 0.21);
+      part(foot, ball, 0x492524, 0, -0.61, 0.074, 0.24, 0.2, 0.46);
+      part(
+        torso,
+        taper,
+        cloth,
+        0.352 * s,
+        0.146,
+        0,
+        0.307,
+        0.64,
+        0.42,
+        0,
+        s * 0.21,
+      );
+      part(torso, ball, skin, 0.394 * s, -0.19, 0.092, 0.188, 0.253, 0.206);
+    }
+    part(torso, taper, monk ? 0x933b21 : ink, 0, -0.406, 0, 0.81, 0.866, 0.652);
+    part(torso, ball, cloth, 0, 0.185, 0, 0.899, 0.884, 0.64);
+    part(torso, drum, ink, 0, -0.004, 0, 0.702, 0.128, 0.565);
+    part(torso, cube, gleam, 0, 0.004, 0.302, 0.136, 0.119, 0.061);
+    part(torso, ball, skin, 0, 0.739, 0, 0.493, 0.613, 0.491);
+    part(torso, drum, monk ? ink : 0x412434, 0, 0.765, 0, 0.481, 0.096, 0.483);
+    part(
+      torso,
+      ball,
+      monk ? 0xddd0b0 : 0x462d2c,
+      0,
+      0.58,
+      0.115,
+      0.435,
+      0.36,
+      0.36,
+    );
+    if (monk) {
+      spike(torso, 0xc19244, 0, 1.098, 0, 1.086, 0.43);
+      part(torso, drum, 0x775333, 0, 0.893, 0, 1.09, 0.048, 1.09);
+      part(torso, drum, 0x5b3321, 0.471, 0.17, 0.17, 0.062, 2.26, 0.062);
+      part(torso, hoop, gleam, 0.471, 1.355, 0.17, 0.172, 0.172, 0.172);
+      ember(torso, 0xffda75, 0.471, 1.355, 0.17, 0.123, 0.17, 0.123);
+      for (let n = -4; n <= 4; n++)
+        part(
+          torso,
+          ball,
+          0x542932,
+          n * 0.062,
+          0.271 + 0.012 * n * n,
+          0.31 - 0.007 * n * n,
+          0.091,
+          0.097,
+          0.091,
+        );
+    } else {
+      part(torso, ball, ink, 0, 0.937, -0.017, 0.561, 0.332, 0.557);
+      part(torso, cube, 0x4b2c23, 0, 0.008, 0.334, 0.45, 0.88, 0.056);
+      for (const s of [-1, 1])
+        part(torso, cube, brass, 0.17 * s, 0.21, 0.367, 0.04, 0.55, 0.04);
+      part(torso, drum, leather, 0.44, 0.045, 0.127, 0.061, 0.656, 0.062);
+      part(torso, cube, iron, 0.44, 0.36, 0.127, 0.385, 0.215, 0.218);
+    }
+  } else if (art === "blossom") {
+    post(0x5a3936, 0, 1.53, 0, 0.52, 3.13, 0.48);
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4,
+        r = j === 0 ? 0 : 1.22 + 0.5 * Math.sin(j);
+      const x = r * Math.sin(a),
+        z = r * Math.cos(a),
+        y = 4.6 - r * 0.72;
+      part(
+        root,
+        drum,
+        0x613937,
+        x * 0.51,
+        2.61,
+        z * 0.51,
+        0.235,
+        2.77,
+        0.226,
+        0.712,
+        0,
+        a,
+      );
+      for (let n = 0; n < 4; n++)
+        part(
+          root,
+          ball,
+          [0xb95570, 0xd6798b, 0xf3a1a7, 0xffc3ba][n],
+          x + 0.65 * Math.cos(n * 1.9 + a),
+          y + n * 0.26,
+          z + 0.67 * Math.sin(n * 1.91 + a),
+          2.85 - n * 0.21,
+          1.54 - n * 0.101,
+          2.71 - n * 0.19,
+          0,
+          0.24 * Math.cos(a + n),
+        );
+    }
+  }
+  return finish();
+}
+
 const sculptures = new Map();
 function cast(type) {
   const { joint, part, root, finish, ember, spike } = sculpt();
@@ -555,12 +820,21 @@ function cast(type) {
   return finish();
 }
 export function landmarks(f) {
-  if (f.village || f.safe) return [];
-  const pieces = [{ x: f.spawn.x, z: f.spawn.z - 5.75, art: f.kind }];
+  if (f.village) return [];
+  const pieces = f.safe
+    ? f.stations
+        .filter((s) => s.kind !== "market")
+        .map((s) => Object.assign(s, { art: s.kind }))
+    : [{ x: f.spawn.x, z: f.spawn.z - 5.75, art: f.kind }];
+  if (f.safe) {
+    pieces.push({ art: "smith", x: 28.62, z: 36.03 });
+    for (const [x, z] of f.trees) pieces.push({ art: "blossom", x, z });
+  }
   const page = f.relics.find((o) => o.id === "pack");
   if (page) pieces.push({ ...page, art: "pack" });
   for (const o of pieces) {
-    if (!sculptures.has(o.art)) sculptures.set(o.art, cast(o.art));
+    if (!sculptures.has(o.art))
+      sculptures.set(o.art, f.safe ? sanctuary(o.art) : cast(o.art));
     o.mesh = sculptures.get(o.art).clone();
     o.mesh.position.set(o.x, 0, o.z);
   }
@@ -568,7 +842,30 @@ export function landmarks(f) {
 }
 export function sway(o, t, p) {
   const root = o.mesh;
-  if (o.art === "pack") {
+  if (o.art === "shrine") {
+    root.rotation.y = 0.46;
+    const drop = root.getObjectByName("drop");
+    drop.position.y = 1.89 + 0.101 * Math.sin(t * 1.82);
+    drop.rotation.y = 0.38 * Math.sin(t * 0.97);
+  } else if (o.art === "travel") {
+    root.rotation.y = -0.45;
+    root.getObjectByName("wheel").rotation.z = t * 0.28;
+  } else if (o.art === "monk" || o.art === "smith") {
+    const close = Math.hypot(o.x - p.x, o.z - p.z) < 3.7;
+    root.position.set(o.x, 0, o.z);
+    root.rotation.y = close
+      ? Math.atan2(p.x - o.x, p.z - o.z)
+      : o.art === "smith"
+        ? -0.67
+        : Math.atan2(Math.cos(o.phase), 0.7 * Math.cos(2 * o.phase));
+    const step = close || o.art === "smith" ? 0 : Math.sin(o.phase * 11) * 0.33;
+    for (const s of [-1, 1])
+      root.getObjectByName("foot" + s).rotation.x = s * step;
+    root.getObjectByName("torso").position.y =
+      1.02 + 0.021 * Math.sin(t * 2.5) + 0.06 * Math.abs(step);
+  } else if (o.art === "blossom") {
+    root.rotation.z = 0.017 * Math.sin(t * 1.45 + o.x);
+  } else if (o.art === "pack") {
     root.getObjectByName("scarf").rotation.z =
       0.139 + 0.137 * Math.sin(t * 1.9);
     root.rotation.y = 0.34;

@@ -41,6 +41,7 @@ for (let seed = 0; seed < 120; seed++) {
         confine(p, t, CAGE - 0.24);
         assert(dist(t, p) < CAGE);
         advanceSeal(f, p, 0.1, (e) => {
+          assert(f.residents.includes(e.type));
           assert(e.summon && dist(p, e) >= 4 && !f.solid(e.x, e.z, 0.44));
           assert(Math.abs(dist(e, t) - RIM) < 1e-6);
           f.enemies.push(e);
