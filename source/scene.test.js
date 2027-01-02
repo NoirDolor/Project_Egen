@@ -2,6 +2,7 @@ import { strokes } from "./impact.js";
 import { arsenal, wield, landmarks, sway } from "./models.js";
 import {
   physical,
+  delay,
   trapPose,
   radius,
   CAGE,
@@ -207,10 +208,10 @@ for (let n of [1, 2, 3, 4, 5, 7, 21]) {
   }
   for (const t of f.traps.filter(physical)) {
     t.used = true;
-    t.clock = 0.17;
+    t.clock = 0.05;
     view.draw(f, player, 5.2);
     assert(t.device.visible && !t.strike.visible && !t.mesh.visible);
-    t.clock = t.type === 0 ? 0.65 : 0.49;
+    t.clock = delay(t) + 0.06;
     view.draw(f, player, 5.8);
     assert(t.strike.visible && t.strike.scale.y > 0.95);
     t.clock = null;

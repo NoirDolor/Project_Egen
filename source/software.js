@@ -4,7 +4,6 @@ import atlas from "./materials.webp?inline";
 import {
   physical,
   trapPose,
-  radius,
   CAGE,
   bolts,
   boltHeight,
@@ -617,17 +616,6 @@ export function software(canvas) {
           }
         }
         if (pose) {
-          if (pose.progress < 0.26)
-            for (const v of [-0.95, 0.95])
-              for (let j = -8; j < 8; j++)
-                segment(
-                  world(trap, j * 0.24, v),
-                  world(trap, (j + 1) * 0.24, v),
-                  0.047,
-                  0.047,
-                  "#ffb14f",
-                  0.042,
-                );
           if (pose.force)
             for (const v of bolts) {
               const tip = world(trap, pose.tip, v),
@@ -678,14 +666,6 @@ export function software(canvas) {
           );
         }
       }
-      if (pose && pose.progress < 0.22)
-        curve(
-          trap,
-          radius(trap) * (0.33 + 0.67 * pose.charge),
-          0.043,
-          "#ff9335",
-          0.037,
-        );
       if (pose?.force > 0 && trap.type === 0) {
         for (let i = -2; i <= 2; i++)
           for (let j = -2; j <= 2; j++) {

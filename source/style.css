@@ -842,3 +842,26 @@ input {
   padding: 0.35rem 0.75rem;
   border-left: 2px solid #ff8c54;
 }
+
+.odds {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin: 8px auto 12px;
+}
+.odds span {
+  background: #6de6c510;
+  color: #9fead6;
+  font-size: 19px;
+  padding: 4px 0;
+  flex: 1;
+}
+.odds small {
+  display: block;
+  font-size: 12px;
+}
+.yield {
+  margin: 8px 0 5px;
+  color: #8bf4d3;
+  font-size: 21px;
+}

@@ -1,10 +1,16 @@
 # EGEN — The Labyrinth Within
 
-Desktop playtest 0.10 • The Labyrinth Retaliates. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
+Desktop playtest 0.11 • Blood in the Water. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
 
 ## Play offline
 
 Open EGEN.html in a desktop browser and click Begin Descent. Grant mouse capture if prompted. Opening the file directly in Brave worked for the prior control build. Some embedded previews block mouse capture.
+
+## Quick Trials
+
+Choose Quick Trials for a repeatable practice run. The first three trials isolate the spike plate and tripwire, a Thornspitter and a Kilncaller. Floor 5 opens the shrine with 150 corrupted essence. Floors 11 and 19 give you Shinki, a tempered sword and a revolver. Press 1 or 2 to compare the weapons. Normal monster stats and hazards apply on those deeper floors.
+
+Press R during play to retry the same seed, or choose another trial from the pause or death menu. Trials leave your personal depth record untouched. Begin Descent always starts a new expedition on floor 1.
 
 ## Stillwater Grove
 
@@ -24,12 +30,20 @@ Critical hits double damage before resistance. A full-health enemy can lose at m
 
 A full Shinki stores 150 corrupted essence. Tempering leaves 55 for purifying essence, armour and healing. The revolver leaves just 5. If you also want to forge Hōhin, save part of the harvest for the shrine.
 
-### Ranged attacks and pulses
+At the jade shrine, every 10 corrupted essence yields a weighted roll. Rolls use a dedicated random stream tied to the expedition seed. A roll averages 6.91 pure before overflow. The shrine warns before you spend if fewer than 10 fit and requires room for at least 6.
 
-- Look for a turquoise crest in Fields of Glass. A Thornspitter shoots a light dart after 0.64 seconds. Sidestep, jump late, interrupt or use cover.
-- Look for a red crown in Cinder Hollow. A Kilncaller braces through hits and releases a heavy projectile after 1.24 seconds. Take cover or sidestep across the dotted line. Projectiles hold the original direction and slow under the Eye.
-- On a hostile floor the labyrinth reacts after 90 seconds of active play, then at 150, 210 and 270 seconds. Each pulse adds 9% of depth-adjusted base health, 10.5% of base damage at that depth and 3.5 percentage points of resistance. Remaining health scales proportionally. Reinforcements arrive away from you if space permits. Enemy resistance from depth alone rises by half a percentage point per floor after the first, capped at 18%.
-- Tab shows the countdown. Menus and Slaughter seals pause it. Each floor starts fresh. Sanctuaries and Bellfall are exempt.
+| Pure gained | 6 | 7 | 8 | 9 | 10 |
+|---|---:|---:|---:|---:|---:|
+| Chance | 45% | 30% | 16% | 7% | 2% |
+
+### Health and pressure
+
+Each enemy keeps one health roll. Before depth and pressure bonuses the ranges are 35–43 for Briars, 41–64 for Hollows, 64–155 for Ash Eaters and 195–325 for Keepers. Ash Eaters tend toward the upper end. Ranged variants share their family's range. Depth adds 9.2% of the rolled base per floor.
+
+- Thornspitters fire after 0.27 seconds. Darts travel at 24 metres per second. Sidestep, interrupt or take cover.
+- Kilncallers brace and track for 0.54 seconds, then hold their aim for 0.32 seconds before firing at 28 metres per second. Dodge as the red crown locks on. Both projectiles fly straight and slow under the Eye.
+- Hostile floors pulse every 45 seconds, up to four times. Killing a native monster advances the clock by 15 seconds, even if you have no vessel or it is full. Reinforcements and summoned shades are exempt. Each pulse adds 9% of depth-adjusted base health, 10.5% of base damage at that depth and 3.5 percentage points of resistance. Remaining health scales proportionally. Reinforcements arrive away from you if space permits. Enemy resistance from depth alone rises by half a percentage point per floor after the first, capped at 18%.
+- Tab shows the countdown. Menus and Slaughter seals pause it. Up to 90 seconds of pressure from kills carry into each subsequent hostile floor. Bellfall stays quiet. Entering a sanctuary clears the hunt.
 
 ## The Long Meadow
 
@@ -56,7 +70,7 @@ A full Shinki stores 150 corrupted essence. Tempering leaves 55 for purifying es
 
 ## Traps and exploration
 
-- Check narrow passages for seams, rivets or a low wire. The plate clicks and springs after 0.56 seconds. The wire snaps and releases three crossbow bolts after 0.39 seconds. Jump before touching a trap, or keep moving when it triggers. Egen slows both mechanisms.
+- Check narrow passages for seams, rivets or a low wire. The plate springs after 0.245 seconds. The wire releases five bolts after 0.155 seconds. Watch the mechanism and listen for the snap. Jump early. Walking straight through can get you hit. Egen slows both mechanisms.
 - Press Q to reveal every kind of trap in red. Look toward one to identify it. Arrays are invisible to the naked eye. Tripwires replace the damaging false descent.
 - Slaughter arrays only form in open chambers. A cage 11.1 metres across rises around you. Fight six to ten enemies depending on depth. Pairs of shades emerge at least four metres away, at roughly two-second intervals on early floors. The cage stays closed between waves. The counter shows how many shades you have slain.
 - Floor 7 is Bellfall, an abandoned village. Its ruined shrine offers no services. Look for a wooden horse by the lamp on the left. Explore the house and use E to investigate.

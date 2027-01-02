@@ -190,7 +190,7 @@ window.onkeydown({code:"KeyV"})
 assert(p.hideWeapon)
 window.onkeydown({code:"KeyV"})
 assert(!p.hideWeapon)
-let actions
+let actions;const renderMenu=menu
 menu=(m,n,b,a)=>{mode=m;actions=a}
 const gate=f.stations.find(s=>s.kind==="travel")
 Object.assign(p,{x:gate.x,z:gate.z+2})
@@ -228,7 +228,7 @@ for(let wave=0;wave<3;wave++){
 assert(!p.lock)
 assert.equal(p.fallen.length,2)
 assert(!target())
-assert.equal(p.kills,6)
+assert.equal(p.kills,6);assert.equal(p.hunt,0)
 assert.equal(p.shade,50)
 assert.equal(p.lastStrike.gain,6)
 p.harvests.at(-1).age=.48;hud()
@@ -251,7 +251,7 @@ attack(dummy);hud()
 assert.equal(p.cool,.42);assert.equal(dummy.hp,dummy.max-18)
 assert(!dummy.casting&&p.lastStrike.cancel&&!p.lastStrike.brace)
 assert(elements.hitText.innerHTML.includes("Interrupted"))
-attack(dummy);assert(!p.lethal);attack(dummy)
+attack(dummy);assert(!p.lethal);while(dummy.hp>0)attack(dummy)
 assert(p.lethal&&!p.lastStrike.gain&&p.kills===1)
 assert(!target())
 p.shinki=true;p.raw=148;p.blade=true
@@ -260,7 +260,7 @@ attack(dummy);hud()
 assert.equal(dummy.hp,dummy.max-42)
 assert(p.lastStrike.brace&&dummy.casting&&dummy.wind===.6)
 assert(elements.hitText.innerHTML.includes("Braced"))
-attack(dummy)
+while(dummy.hp>0)attack(dummy)
 assert.equal(p.raw,150);assert.equal(p.lastStrike.gain,2)
 hud()
 assert.equal(elements.harvest.innerHTML,"+2 corrupted")
@@ -305,7 +305,7 @@ for(const next of path.slice(1)){
 }
 interact();assert.equal(f.n,8)
 let text=""
-menu=(m,n,b,a)=>{mode=m;text=b;actions=a}
+menu=(m,n,b,a)=>{renderMenu(m,n,b,a);text=b;actions=a}
 for(const [n,word] of [[8,"thirteenth statue"],[2,"fingerprints"],[3,"thirteen notes"]]){
  enter(n)
  const bag=f.relics.find(o=>o.id==="pack")
@@ -345,7 +345,7 @@ shopAction("Temper sword")[1]();assert(p.blade&&!p.gun);assert.equal(p.raw,55)
 assert(elements.vessel.innerHTML.includes("55"));assert(!shopAction("Temper sword"))
 resume();visit("shrine")
 assert(!shopAction("Revolver"))
-shopAction("Purify")[1]();assert.equal(p.raw,45);assert.equal(p.pure,10)
+p.purifyRoll=()=>.999;shopAction("Purify")[1]();assert.equal(p.raw,45);assert.equal(p.pure,10)
 resume();enter(10);p.raw=144;visit("market");assert(!shopAction("Revolver")[1])
 p.raw=145;shrine();shopAction("Revolver")[1]();assert.equal(p.raw,0);assert(p.gun&&p.pistol)
 resume();enter(11);p.roll=()=>0;const fragile=specimen(1);attack(fragile);hud()
@@ -353,6 +353,44 @@ assert(p.lethal&&p.critical&&elements.hitText.innerHTML.includes("CRIT"))
 p.shots.push({});enter(5);assert.equal(p.shots.length,0)
 for(let i=0;i<80;i++)tick(.1)
 assert.equal(f.age,0);assert.equal(f.enemies.length,0)
+const hist=[0,0,0,0,0]
+for(let i=0;i<10000;i++)hist[purifyYield(i/10000)-6]++
+assert.equal(hist.join(), "4500,3000,1600,700,200")
+const recordBefore=best
+start(19);assert.equal(best,recordBefore);assert(p.gun&&p.blade&&p.pistol)
+const seedBefore=p.seed;const original=f.enemies.map(e=>e.max).join()
+window.onkeydown({code:"KeyR"});assert.equal(p.seed,seedBefore);assert.equal(f.enemies.map(e=>e.max).join(),original)
+assert.equal(f.n,19);assert.equal(best,recordBefore)
+start(5);assert.equal(nearby().kind,"shrine");assert.equal(mode,"shrine");assert(!locked())
+let rolls=0;p.purifyRoll=()=>{rolls++;return rolls===1?0:.999}
+shopAction("Purify")[1]();assert.equal(p.raw,140);assert.equal(p.pure,6)
+p.pure=43;shrine();assert(text.includes("Only 7"));shopAction("Purify")[1]()
+assert.equal(p.pure,50);assert.equal(p.raw,130);assert(text.includes("3 overflow"))
+assert(!shopAction("Purify")[1]);assert.equal(rolls,2)
+resume();start(1);assert.equal(f.traps.length,2);assert.equal(f.enemies.length,0)
+assert(!elements.prompt.innerHTML.includes("Spike plate"));eye();hud();assert(elements.prompt.innerHTML.includes("Spike plate"))
+p.eye=0;const beforeTrap=elements.alert.innerHTML;trip(f.traps[0]);hud();assert.equal(elements.alert.innerHTML,beforeTrap)
+for(const fps of [30,60,144]){
+ start(1);keys.KeyW=true
+ for(let k=0;k<6*fps;k++)tick(1/fps)
+ assert.equal(p.hp,71);assert(f.traps.every(t=>t.used))
+ start(1);keys.KeyW=true
+ for(let k=0;k<6*fps;k++){
+   if(f.traps.some(t=>t.clock!=null&&t.clock>=.045&&t.clock<.11)&&!p.y)jump()
+   tick(1/fps)
+ }
+ assert.equal(p.hp,100)
+}
+for(const n of [2,3]){start(n);assert.equal(f.enemies.length,1);assert(f.visible(f.enemies[0],p));assert(f.enemies[0].ranged);for(let k=0;k<135;k++)tick(1/60);assert(p.hp<100)}
+start(11)
+function slayNative(reinforcement=false){const e=specimen(1);e.reinforcement=reinforcement;while(e.hp>0)attack(e);tick(.01)}
+slayNative();slayNative();assert.equal(f.pressure,0);slayNative();assert.equal(f.pressure,1)
+slayNative(true);assert.equal(p.hunt,3);assert(f.age<46)
+enter(12);assert.equal(f.pressure,1);assert.equal(f.age,45)
+for(let i=0;i<5;i++)slayNative()
+enter(13);assert.equal(f.pressure,2);assert.equal(f.age,90)
+enter(15);assert.equal(p.hunt,0);resume();enter(16);assert.equal(f.age,0)
+console.log("Weighted yields, overflow, practice, Egen, ranged drills and hunting pressure passed")
 console.log("Roaming monk, separate purification and arms, prices, unlocks, critical kills and transition cleanup passed")
 `,
   {

@@ -1,14 +1,7 @@
 import { strokes } from "./impact.js";
 import { arsenal, wield, landmarks, sway } from "./models.js";
 import atlas from "./materials.webp?inline";
-import {
-  physical,
-  trapPose,
-  radius,
-  CAGE,
-  bolts,
-  boltHeight,
-} from "./hazards.js";
+import { physical, trapPose, CAGE, bolts, boltHeight } from "./hazards.js";
 import { warning } from "./combat.js";
 import { rig, pose } from "./creatures.js";
 import stoneUrl from "./masonry.webp?inline";
@@ -585,7 +578,6 @@ function trapModel(scene, t) {
           box(t.mesh, lit, x, 0.061, z, 0.033, 0.02, 0.3, "lit");
         }
       }
-      t.charge = ring(t.device, 0, 0.038, 0, radius(t), 0xff7448);
       t.plate = box(t.device, 0x28262c, 0, 0.019, 0, 1.86, 0.021, 1.86);
       for (let i = -2; i <= 2; i++) {
         box(t.device, 0x514847, i * 0.396, 0.04, 0, 0.267, 0.032, 1.82);
@@ -606,13 +598,12 @@ function trapModel(scene, t) {
         const half = group(t.device, 1.94 * s, 0.213, 0);
         box(half, 0xc59e6b, -s * 0.97, 0, 0, 1.94, 0.022, 0.022);
         t.ends.push(half);
-        box(mounts, iron, 1.907 * s, 0.36, 0, 0.125, 0.57, 1.58, "stone");
+        box(mounts, iron, 1.907 * s, 0.36, 0, 0.125, 0.57, 2.3, "stone");
         for (const v of bolts) {
           box(mounts, 0x171619, 1.812 * s, boltHeight, v, 0.08, 0.14, 0.125);
           box(mounts, bronze, 1.821 * s, 0.383, v, 0.09, 0.047, 0.154);
         }
         box(t.mesh, lit, 1.81 * s, 0.225, 0, 0.059, 0.41, 0.059, "lit");
-        box(t.device, 0xffb458, 0, 0.051, s * 0.94, 3.83, 0.044, 0.052, "lit");
       }
       for (const v of bolts) {
         box(
@@ -671,8 +662,6 @@ function drawTrap(t, eye, time) {
   if (t.type === 0) {
     t.plate.position.y = 0.019 + 0.047 * (1 - pose.settle);
     t.strike.scale.y = Math.max(0.001, pose.force);
-    t.charge.scale.setScalar(radius(t) * (0.33 + 0.67 * pose.charge));
-    t.charge.visible = pose.progress < 0.26;
   } else {
     t.strike.position.x = pose.tip;
     for (const half of t.ends) {

@@ -200,7 +200,9 @@ function firingRange(type, choice) {
     pts++;
   });
   assert.equal(pts, 28);
-  if (choice === "dodge") hero.x = 2;
+  if (choice === "dodge" && type === 2)
+    for (let i = 0; i < 60; i++) advance(0.01);
+  if (choice === "dodge" || choice === "early") hero.x = 2;
   if (choice === "interrupt") {
     assert(stagger(shooter, hero, move));
     advance(0.04);
@@ -219,12 +221,40 @@ function firingRange(type, choice) {
       () => {},
     );
   assert.equal(hero.shots.length, 0);
-  assert.equal(hurts.length, choice === "hit" ? 1 : 0);
+  assert.equal(hurts.length, choice === "hit" || choice === "early" ? 1 : 0);
   return hurts[0];
 }
 for (const kind of [1, 2])
   for (const choice of ["wall", "dodge"]) firingRange(kind, choice);
 firingRange(1, "interrupt");
+assert(firingRange(2, "early") > 0);
+for (const [type, lo, hi] of [
+  [0, 41, 64],
+  [1, 35, 43],
+  [2, 64, 155],
+  [3, 195, 325],
+]) {
+  for (const ranged of [true, false]) {
+    const e = { type, ranged };
+    let rolls = 0;
+    const f = {
+      n: 3,
+      vigorRoll: () => {
+        rolls++;
+        return 0.9999999;
+      },
+    };
+    assert.equal(vitality(e, f), Math.round(hi * 1.276));
+    f.pressure = 2;
+    assert.equal(vitality(e, f), Math.round(hi * 1.276 * 1.18));
+    assert.equal(rolls, 1);
+    assert.equal(
+      vitality({ type, ranged, vigor: 0 }, f),
+      Math.round(lo * 1.276 * 1.18),
+    );
+  }
+}
+
 assert(firingRange(2, "hit") > 2 * firingRange(1, "hit"));
 assert(
   moveFor({ type: 1, ranged: true }).rest <
@@ -269,11 +299,11 @@ for (let depth of [1, 2, 3, 5, 7, 12, 19]) {
   let e = f.enemies[0];
   const hp = e.max;
   e.hp = Math.floor(e.hp / 2);
-  assert(!escalate(f, p, 89.9, spawn));
+  assert(!escalate(f, p, 44.9, spawn));
   assert(!escalate(f, { ...p, lock: {} }, 99, spawn));
   for (let i = 1; i <= 4; i++) {
     const count = f.enemies.length;
-    assert(escalate(f, p, i === 1 ? 0.11 : 60, spawn));
+    assert(escalate(f, p, i === 1 ? 0.11 : 45, spawn));
     assert.equal(f.pressure, i);
     assert(f.enemies.length > count);
     assert(Math.abs(e.hp / e.max - 0.5) < 0.045);

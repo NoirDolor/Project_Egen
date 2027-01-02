@@ -70,6 +70,16 @@ export function stagger(e, p, move) {
   move(e, (e.x - p.x) * factor, (e.z - p.z) * factor);
   return true;
 }
+function aimLane(e, f, dir, m) {
+  e.facing = e.aim = dir;
+  let len = 0;
+  while (
+    len < m.reach &&
+    !f.solid(e.x + Math.sin(dir) * len, e.z + Math.cos(dir) * len, m.radius)
+  )
+    len += 0.25;
+  e.lane = len;
+}
 export function fight(e, f, p, dt, move, hurt, cue) {
   const k = e.type,
     m = moveFor(e),
@@ -98,6 +108,9 @@ export function fight(e, f, p, dt, move, hurt, cue) {
     return;
   }
   if (e.casting) {
+    // The heavy shot tracks early movement, then commits. No homing in flight.
+    if (e.ranged && m.track && e.wind * m.prepare < m.track && f.visible(e, p))
+      aimLane(e, f, Math.atan2(dx, dz), m);
     e.wind = Math.min(1, e.wind + dt / (e.follow ? 0.64 : m.prepare));
     if (e.wind < 1) return;
     e.casting = false;
@@ -161,16 +174,7 @@ export function fight(e, f, p, dt, move, hurt, cue) {
     );
   if (d <= m.reach && !e.delay) {
     e.aim = e.facing = dir;
-    if (e.ranged) {
-      // Telegraph only the unobstructed portion of the locked firing lane.
-      let len = 0;
-      while (
-        len < m.reach &&
-        !f.solid(e.x + Math.sin(dir) * len, e.z + Math.cos(dir) * len, m.radius)
-      )
-        len += 0.25;
-      e.lane = len;
-    }
+    if (e.ranged) aimLane(e, f, dir, m);
     e.casting = true;
     e.velocity = Math.min(4.05, Math.max(1.1, d - 0.26)) / 0.32;
     e.side *= -1;
@@ -232,9 +236,9 @@ const thorn = {
   reach: 12,
   speed: 2.1,
   damage: 6,
-  prepare: 0.64,
-  rest: 1.02,
-  velocity: 10.5,
+  prepare: 0.27,
+  rest: 0.96,
+  velocity: 24,
   height: 0.79,
   radius: 0.105,
 };
@@ -243,9 +247,10 @@ const kiln = {
   reach: 14,
   speed: 1.32,
   damage: 23,
-  prepare: 1.24,
-  rest: 3.25,
-  velocity: 7.8,
+  prepare: 0.86,
+  track: 0.54,
+  rest: 3.05,
+  velocity: 28,
   height: 1.18,
   radius: 0.22,
 };
@@ -302,13 +307,17 @@ export function resolveHit(p, e, f, roll) {
   const guarded = !critical && e.hp === e.max && raw > Math.floor(0.9 * e.max);
   return { critical, guarded, damage: guarded ? Math.floor(0.9 * e.max) : raw };
 }
-export const vitality = (e, f) =>
-  Math.round(
-    [41, 35, 64, 195][e.type] *
-      (1 + 0.092 * f.n) *
-      (1 + 0.09 * (f.pressure || 0)),
+// Roll once per creature. Changing pressure preserves both build and injury.
+export function vitality(e, f) {
+  const u = (e.vigor ??= f.vigorRoll?.() ?? 0);
+  const base = [41, 35, 64, 195][e.type];
+  const span = [23, 8, 91, 130][e.type];
+  const bulk = e.type === 2 ? 1 - (1 - u) ** 2 : u;
+  return Math.round(
+    (base + span * bulk) * (1 + 0.092 * f.n) * (1 + 0.09 * (f.pressure || 0)),
   );
-export const nextPulse = (f) => 90 + 60 * f.pressure;
+}
+export const nextPulse = (f) => 45 * (f.pressure + 1);
 export function escalate(f, p, dt, spawn) {
   if (f.safe || f.village || f.pressure >= 4 || p.lock) return false;
   f.age += dt;
@@ -319,7 +328,7 @@ export function escalate(f, p, dt, spawn) {
     e.hp = Math.max(1, Math.round((e.hp * max) / e.max));
     e.max = max;
   }
-  // Prefer blind corners. A clear field still gets distant arrivals. Never
+  // Prefer visible approaches. A clear field still gets distant arrivals. Never
   // spawn on a trap, chest, exit, player or another creature.
   const sites = [];
   for (const [i, j] of f.queue) {
@@ -336,7 +345,7 @@ export function escalate(f, p, dt, spawn) {
       continue;
     const seen = f.visible(q, p);
     if (seen && d < 13) continue;
-    sites.push({ ...q, rank: d + (seen ? 7 : 0) });
+    sites.push({ ...q, rank: d + (seen ? 0 : 7) });
   }
   sites.sort((a, b) => a.rank - b.rank);
   let sent = 0;

@@ -4,13 +4,10 @@ import {
   physical,
   trigger,
   updateTraps,
-  delay,
-  radius,
   beginSeal,
   advanceSeal,
   confine,
   CAGE,
-  lane,
   namesOfTraps,
 } from "./hazards.js";
 import {
@@ -237,7 +234,7 @@ function guide() {
         ["Open the Eye · Interact", "Q · E"],
         ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
       ]) +
-      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Interrupted means your hit stopped the attack. Braced means the enemy can finish its attack. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><p>After 90 seconds on a hostile floor, the labyrinth sends reinforcements and strengthens its defenders. Three more pulses follow at one-minute intervals. Arrays pause the clock while you are sealed inside. Tab shows the next pulse.</p><p>Critical hits deal double damage. Only a critical can kill a healthy enemy in one strike. A guard mark means its first hit was capped. Compare weapons at the red stall. Seek the jade shrine to purify.</p><small>The Labyrinth Retaliates · 0.10 · Desktop</small>",
+      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Interrupted means your hit stopped the attack. Braced means the enemy can finish its attack. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><p>A pulse strengthens the floor and calls reinforcements every 45 seconds, up to four times. Killing a native creature advances the clock by 15 seconds. Up to six kills count toward the starting pressure on each new floor until you reach a sanctuary. Sealed arrays pause the clock. Tab shows your progress.</p><p>Critical hits deal double damage. Only a critical can kill a healthy enemy in one strike. A guard mark means its first hit was capped. Compare weapons at the red stall. The jade shrine yields 6–10 pure for 10 corrupted. Six is most likely.</p><small>Blood in the Water · 0.11 · Desktop</small>",
     [
       ["Denizens of the labyrinth", bestiary],
       ["Return", p && $("home").hidden ? pause : home, true],
@@ -396,6 +393,12 @@ function pause() {
       ["Resume & capture mouse", resume, true],
       ["Field guide", guide],
       ["Settings", settings],
+      ...(p.trial
+        ? [
+            ["Retry trial", retry],
+            ["Quick trials", trials],
+          ]
+        : []),
       [
         "End expedition",
         () =>
@@ -419,7 +422,26 @@ function notify(msg, d = 3) {
   html("alert", msg);
   toast = d;
 }
-function start() {
+function trials() {
+  menu(
+    "trials",
+    "Quick trials",
+    "<p>Practice without changing your depth record. Press R during play to retry the same seed.</p>",
+    [
+      ["01 · Spike plate & tripwire", () => start(1)],
+      ["02 · Thornspitter", () => start(2)],
+      ["03 · Kilncaller", () => start(3)],
+      ["05 · Shrine · 150 corrupted", () => start(5)],
+      ["11 · Tempered sword & revolver", () => start(11)],
+      ["19 · Keeper hunt", () => start(19)],
+      ["Main menu", home],
+    ],
+  );
+}
+function retry() {
+  start(p.trial, p.seed);
+}
+function start(trial = 0, seed) {
   tone(125, 38, 1.5, 0.12);
   try {
     view ??= $("world").getContext("webgl2")
@@ -436,6 +458,8 @@ function start() {
     return;
   }
   p = {
+    trial,
+    hunt: 0,
     hideWeapon: !showWeapon,
     hp: 100,
     max: 100,
@@ -449,7 +473,10 @@ function start() {
     errands: new Set(),
     uses: 0,
     seed:
-      chosenSeed === "" ? Math.floor(Math.random() * 1e8) : Number(chosenSeed),
+      seed ??
+      (chosenSeed === ""
+        ? Math.floor(Math.random() * 1e8)
+        : Number(chosenSeed)),
     awake: false,
     cleared: new Set(),
     gifts: new Set(),
@@ -468,13 +495,34 @@ function start() {
     hit: 0,
     combat: 0,
   };
+  p.purifyRoll = random(Math.imul(p.seed, 2654435761) + 308713);
+  if (trial >= 2) Object.assign(p, { shinki: true, pure: 20 });
+  if (trial === 5) {
+    p.gifts.add(5);
+    p.raw = 150;
+    p.pure = 0;
+  }
+  if (trial > 5)
+    Object.assign(p, {
+      blade: true,
+      pistol: true,
+      gun: true,
+      pure: 40,
+      raw: 100,
+    });
   p.roll = random(Math.imul(p.seed, 1580030173) + 71617);
   show("home", false);
   show("hud", true);
+  if (trial === 5) {
+    enter(5);
+    shrine();
+    return;
+  }
   resume();
-  enter(1);
+  enter(trial || 1);
 }
-$("play").onclick = start;
+$("practice").onclick = trials;
+$("play").onclick = () => start();
 const names = ["Hollow", "Briar imp", "Ash eater", "The Keeper"];
 const enemyName = (e) =>
   e.ranged ? (e.type === 1 ? "Thornspitter" : "Kilncaller") : names[e.type];
@@ -483,7 +531,26 @@ function initEnemy(e) {
   initFighter(e);
 }
 function enter(n) {
-  f = generate(p.seed, n);
+  f = generate(p.seed, n, p.trial === 1 && n === 1);
+  if (f.safe) p.hunt = 0;
+  if (!f.safe && !f.village) {
+    f.age = p.hunt * 15;
+    f.pressure = Math.floor(f.age / 45);
+  }
+  if (p.trial === n && n <= 3) {
+    const ahead = (d) => ({ x: f.spawn.x, z: f.spawn.z - d });
+    f.relics = [];
+    f.statues = [];
+    f.stations = [];
+    f.traps =
+      n === 1
+        ? [
+            { ...ahead(8), type: 0, acrossZ: false },
+            { ...ahead(20), type: 3, acrossZ: false },
+          ]
+        : [];
+    f.enemies = n === 1 ? [] : [{ ...ahead(9), type: n - 1, ranged: true }];
+  }
   if (!f.safe && p.shinki) f.stations = [];
   Object.assign(p, f.spawn, {
     yaw: 0,
@@ -505,6 +572,7 @@ function enter(n) {
     reduced: !!quietEffects,
     callIn: 3.7,
     pulseIn: 1.1,
+    huntFlash: 0,
     discovery: false,
     incoming: null,
     swingSide: 1,
@@ -512,7 +580,9 @@ function enter(n) {
     damage: 0,
     swing: 0,
   });
-  if (p.deep > best) {
+  if (p.trial === 5 && n === 5)
+    Object.assign(p, { x: 18, z: 37.45, yaw: -0.39 });
+  if (!p.trial && p.deep > best) {
     best = p.deep;
     set("depth", best);
   }
@@ -524,6 +594,7 @@ function enter(n) {
     "floor",
     "<small>FLOOR " +
       pad(n) +
+      (p.trial ? " · TRIAL · R RETRY" : "") +
       (p.cleared.has(n) ? " · CLEARED" : "") +
       "</small><br>" +
       f.name,
@@ -543,7 +614,16 @@ function enter(n) {
     if (p.letter) f.statues.at(-1).hidden = false;
   } else if (!f.safe && !p.shinki && n >= 2)
     msg = "Search the side paths for Shinki · Q reveals its bearing";
-  notify(msg, 5);
+  if (p.trial === n)
+    msg = {
+      1: "Walk ahead · Q reveals mechanisms",
+      2: "Thornspitter",
+      3: "Kilncaller",
+      5: "Stillwater Grove · Safe ground",
+      11: "1 · Tempered sword     2 · Revolver",
+      19: "Find the Keeper · 1 sword · 2 revolver",
+    }[n];
+  notify(msg, p.trial === n ? 1.4 : 5);
   hud();
   view.draw(f, p, time);
   if (f.safe && !p.gifts.has(n)) blessing();
@@ -602,6 +682,15 @@ function stats() {
     ["Shade", p.shade + " / " + (p.awake ? 150 : 50)],
   ]);
 }
+const purificationOdds = [45, 30, 16, 7, 2];
+function purifyYield(u) {
+  let cumulative = 0;
+  for (const [i, chance] of purificationOdds.entries()) {
+    cumulative += chance;
+    if (u < cumulative / 100) return 6 + i;
+  }
+  return 10;
+}
 function shrine() {
   const here = nearby();
   if (!f.safe || !["shrine", "market"].includes(here?.kind)) return resume();
@@ -618,11 +707,41 @@ function shrine() {
         }
       : null,
   ];
+  const room = (p.awake ? 150 : 50) - p.pure;
+  const last = p.lastPurify;
+  const result = last
+    ? '<div class="yield">Last offering · +' +
+      last.stored +
+      " pure" +
+      (last.rolled > last.stored
+        ? " · " + (last.rolled - last.stored) + " overflow"
+        : "") +
+      "</div>"
+    : '<div class="yield">Offer 10 corrupted essence</div>';
+  const rates =
+    '<div class="odds">' +
+    purificationOdds
+      .map((v, i) => "<span>" + (6 + i) + "<small>" + v + "%</small></span>")
+      .join("") +
+    "</div>";
+  const note =
+    room < 6
+      ? "Make room for at least 6 pure."
+      : room < 10
+        ? "Only " + room + " fits. Excess pure will be lost."
+        : "Pure essence per offering";
   let actions = [
     ["Return to haven", resume, true],
-    buy("Purify 10 essence", 10, () => (p.pure += 10)),
+    room < 6
+      ? ["Purify · Insufficient space", null]
+      : buy("Purify for 6–10 pure", 10, () => {
+          const rolled = purifyYield(p.purifyRoll()),
+            stored = Math.min(rolled, room);
+          p.lastPurify = { rolled, stored };
+          p.pure += stored;
+          tone(420 + stored * 32, 990, 0.4, 0.06);
+        }),
   ];
-  if (p.pure + 10 > (p.awake ? 150 : 50)) actions.pop();
   if (p.max < p.cap)
     actions.push([
       "Restore 8 max HP · 5 pure",
@@ -639,7 +758,13 @@ function shrine() {
       buy("Heal 35 HP", 10, () => (p.hp = Math.min(p.max, p.hp + 35))),
     );
   if (!p.awake) actions.push(["Forge Hōhin", forge]);
-  if (!shop) return menu("shrine", "Purification shrine", stats(), actions);
+  if (!shop)
+    return menu(
+      "shrine",
+      "Purification shrine",
+      stats() + result + "<small>" + note + "</small>" + rates,
+      actions,
+    );
   actions = [["Leave stall", resume, true]];
   for (const [i, owned] of [
     [1, p.blade],
@@ -812,6 +937,7 @@ function pack() {
                   ? " · Sealed"
                   : " · Next in " + Math.ceil(nextPulse(f) - f.age) + "s"),
         ],
+        ["Hunt carried", p.hunt + " / 6 · clears at sanctuary"],
         ["Protection", Math.round(Math.min(0.8, p.armor) * 100) + "%"],
         ["Shade mail", p.shadeMail ? "Equipped · trap resist" : "None"],
         ["Keeper recipe", p.recipe ? "Known" : "Unknown"],
@@ -843,7 +969,12 @@ function death(cause) {
         ["Divine sight", p.uses + " uses"],
       ]),
     [
-      ["Descend again", start, true],
+      ...(p.trial
+        ? [
+            ["Retry trial", retry, true],
+            ["Quick trials", trials],
+          ]
+        : [["Descend again", () => start(), true]]),
       ["Main menu", home],
     ],
   );
@@ -932,6 +1063,13 @@ function attack(e) {
   fall(p, e);
   f.enemies.splice(f.enemies.indexOf(e), 1);
   p.kills++;
+  if (!e.summon && !e.reinforcement) {
+    p.hunt = Math.min(6, p.hunt + 1);
+    if (f.pressure < 4) {
+      f.age += 15;
+      p.huntFlash = 0.95;
+    }
+  }
   let shade = p.cleared.has(f.n) || e.summon,
     amount = [10, 8, 14, 35][e.type];
   const before = shade ? p.shade : p.raw;
@@ -967,9 +1105,7 @@ function attack(e) {
 function trip(t) {
   trigger(t);
   if (physical(t)) {
-    tone(382, 78, 0.105, 0.078, "triangle");
     if (sound) foley(ctx, 3250, 660, 0.15, 0.32, direction(p, t));
-    if (t.type === 3) tone(1220, 209, 0.23, 0.048, "triangle");
     return;
   }
   tone(180, 32, 0.58, 0.09, "sawtooth");
@@ -1211,6 +1347,7 @@ function tick(dt) {
     monk.z = 23 + 0.84 * Math.sin(2 * monk.phase);
   }
   p.elapsed += dt;
+  p.huntFlash = Math.max(0, p.huntFlash - dt);
   fadeCombat(p, dt);
   if (p.harvests.length) {
     for (const g of p.harvests) {
@@ -1279,7 +1416,6 @@ function tick(dt) {
     if (!p.cool) attack(target());
   }
   updateTraps(f, p, delta, trip, spring, prev, (t) => {
-    tone(427, 64, 0.17, 0.063, "triangle");
     if (sound) foley(ctx, 3800, 690, 0.38, 0.29, direction(p, t), 2);
   });
   if (mode !== "play") return;
@@ -1489,10 +1625,14 @@ function hud() {
   const left = Math.ceil(nextPulse(f) - f.age);
   html(
     "pulse",
-    f.safe || f.village || (!f.pressure && left > 15)
+    f.safe || f.village
       ? ""
       : (f.pressure ? "Pulse " + f.pressure + " / 4" : "Awakening") +
-          (f.pressure < 4 && !p.lock ? " · " + left + "s" : ""),
+          (f.pressure < 4
+            ? p.lock
+              ? " · Sealed"
+              : " · " + Math.max(0, left) + "s" + (p.huntFlash ? "   −15s" : "")
+            : ""),
   );
   html(
     "target",
@@ -1565,7 +1705,9 @@ function hud() {
       ? threat.ranged
         ? threat.type === 1
           ? "Thorn dart · Sidestep"
-          : "Kiln shot · Take cover"
+          : threat.wind * moveFor(threat).prepare < moveFor(threat).track
+            ? "Kiln shot · Tracking"
+            : "Kiln shot · Dodge"
         : [
             "Rake · Back away",
             "Pounce · Sidestep",
@@ -1616,22 +1758,6 @@ function hud() {
           })
           .sort((a, b) => dist(p, a) - dist(p, b))[0]
       : null;
-  const plate = f.traps.find(
-    (t) =>
-      t.clock != null &&
-      t.clock < delay(t) &&
-      (t.type === 3 ? Math.abs(lane(t, p)[1]) < 1.1 : dist(p, t) < 1.65),
-  );
-  if (plate) {
-    html(
-      "threat",
-      plate.type === 0 ? "Spikes · Jump" : "Tripwire · Jump or keep moving",
-    );
-    $("threat").style.setProperty(
-      "--wind",
-      Math.round((plate.clock / delay(plate)) * 100) + "%",
-    );
-  }
   html(
     "prompt",
     item
@@ -1729,6 +1855,7 @@ window.onkeydown = (e) => {
       ].includes(mode)
     )
       pause();
+    else if (mode === "trials") home();
     else if (["guide", "settings", "bestiary"].includes(mode))
       $("panel").lastChild.click();
     return;
@@ -1746,6 +1873,9 @@ window.onkeydown = (e) => {
   keys[e.code] = true;
   if (e.repeat) return;
   switch (e.code) {
+    case "KeyR":
+      if (p.trial) retry();
+      break;
     case "KeyV":
       toggleWeapon();
       break;

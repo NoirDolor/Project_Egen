@@ -1,6 +1,6 @@
 // The local U axis crosses the corridor, V follows its length.
 export const physical = (t) => t.type === 0 || t.type === 3;
-export const delay = (t) => (t.type === 0 ? 0.56 : 0.39);
+export const delay = (t) => (t.type === 0 ? 0.245 : 0.155);
 export const radius = (t) => (t.type === 0 ? 1.17 : 1.12);
 export const lane = (t, p) =>
   t.acrossZ ? [p.z - t.z, p.x - t.x] : [p.x - t.x, p.z - t.z];
@@ -16,8 +16,8 @@ export const namesOfTraps = [
 export const CAGE = 5.55,
   RIM = 4.97;
 export const boltHeight = 0.51;
-export const bolts = [-0.62, 0, 0.62];
-const flight = 0.25;
+export const bolts = [-1, -0.5, 0, 0.5, 1];
+const flight = 0.16;
 const position = (time) =>
   -1.96 + 3.92 * Math.max(0, Math.min(1, time / flight));
 export function trigger(t) {
@@ -33,7 +33,6 @@ export function trapPose(t) {
       t.type === 3
         ? +(u >= 0 && u <= flight)
         : Math.max(0, Math.min(1, (u + 0.095) / 0.095, (0.67 - u) / 0.43)),
-    charge: Math.min(1, t.clock / delay(t)),
     progress: u,
     tip: position(u),
     settle: Math.min(1, t.clock * 8, Math.max(0, (0.81 - u) / 0.14)),
