@@ -346,8 +346,13 @@ input {
   bottom: 0;
   left: 0;
   width: 100%;
-  height: 6px;
-  background: #fe3d24;
+  height: 100%;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 47%,
+    #a319102e 71%,
+    #a32616a8 100%
+  );
   opacity: 0;
 }
 #bearing,
@@ -649,4 +654,78 @@ input {
   color: #ffdeb1;
   letter-spacing: 0.055em;
   font-size: clamp(14px, 1.22vw, 19px);
+}
+
+#weapon {
+  padding: 0.4em 0 0.4em 2.5em;
+  background: linear-gradient(90deg, transparent, #0b0a13ad 48%, #09081380);
+  border-bottom: 1px solid;
+  border-image: linear-gradient(90deg, transparent, #daac70) 1;
+}
+#hud[data-eye="on"]::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: radial-gradient(
+    ellipse at center,
+    transparent 53%,
+    #1a83a620 79%,
+    #09354574
+  );
+  animation: focusSight 0.27s ease-out;
+}
+@keyframes focusSight {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+#hitText {
+  display: flex;
+  align-items: center;
+  gap: 0.54em;
+  top: 41%;
+  left: calc(50% + min(12vw, 16vh));
+  padding: 0.13em 0.42em;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #0b0914ad 17% 78%,
+    transparent
+  );
+  white-space: nowrap;
+  text-shadow:
+    0 2px 3px #140713,
+    0 0 6px #150707;
+}
+#hitText strong {
+  font: 600 clamp(19px, 2.7vh, 35px)/1 var(--serif);
+}
+#hitText small {
+  font: 600 clamp(11px, 1.27vh, 16px)/1 var(--serif);
+  letter-spacing: 0.13em;
+  padding: 0.45em 0.7em;
+  background: linear-gradient(90deg, #100d16c9, #100d1699);
+  border-left: 1px solid currentColor;
+}
+#target:not(:empty) {
+  padding: 0.36em 1.45em;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #100b13a1 18% 82%,
+    transparent
+  );
+  font-size: clamp(12px, 1.65vh, 17px);
+  white-space: nowrap;
+}
+#target .poise {
+  height: 3px;
+  margin: 0.35em auto 0;
+}
+#cross {
+  transform-origin: 0 0;
 }

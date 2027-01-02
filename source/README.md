@@ -1,12 +1,26 @@
 # EGEN — The Labyrinth Within
 
-Desktop playtest 0.6 • The Iron Veil. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
+Desktop playtest 0.8 • Aftershock. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
 
 ## Play offline
 
 Open EGEN.html in a desktop browser and click Begin Descent. Grant mouse capture if prompted. Opening the file directly in Brave worked for the prior control build. Some embedded previews block mouse capture.
 
-## What to try in 0.6
+## Combat in 0.8
+
+- Hit a Hollow during its first wind-up. Interrupted confirms the attack stopped. A braced enemy still takes damage and continues its attack. Keep watching the amber warning.
+- Try the tempered sword and revolver after a market visit. An impact catches the blade briefly. Attack timing, damage, automatic targeting and mouse sensitivity are unchanged.
+- The four creatures fall differently. The kill counts immediately. Only essence that fits into storage leaves a trail towards you. Violet marks corrupted essence and pale blue marks shade.
+- In Settings, Reduced combat effects dims the injury vignette, removes impact and muzzle flashes, and cuts the number of sparks. Sound effects has a separate switch.
+
+## The bellmaker
+
+- On Floor 1, approach the lantern on the left. Face the travelling pack and press E outside combat. The journal is optional. Return to the marked packs on Floors 2, 3 and 8. A visit to the home in Bellfall changes the final page.
+- Listen for the bell when you read. Look up when using Egen near the entrance and check the tiny eye in the sword guard.
+- Compare both sword cuts, the chipped iron and the tempered steel blades, and the revolver recoil after visiting the market. V hides the weapon.
+- Look for the Hollow’s little bells, the imp’s moving frill, the Ash Eater’s furnace and the Keeper’s turning halo.
+
+## Traps and exploration
 
 - Check narrow passages for seams, rivets or a low wire. The plate clicks and springs after 0.56 seconds. The wire snaps and releases three crossbow bolts after 0.39 seconds. Jump before touching a trap, or keep moving when it triggers. Egen slows both mechanisms.
 - Press Q to reveal every kind of trap in red. Look toward one to identify it. Arrays are invisible to the naked eye. Tripwires replace the damaging false descent.
@@ -48,6 +62,6 @@ Open the localhost address printed by Vite. Run `npm.cmd run portable` to create
 - One seed per expedition. Progress is session-only. There is no account, tracking or remote leaderboard.
 
 ## Files
-main.js handles gameplay and menus. hazards.js drives physical traps, projectile timing and Slaughter array waves. combat.js controls attack timing and collision. soundscape.js synthesizes positional effects locally. labyrinth.js generates seeded levels and navigation. render.js builds Three.js scenes. software.js draws an alternative first-person view without WebGL. The two renderers share gameplay but differ visually. The generated title art is in public/gate.webp. The bestiary portraits and masonry are original generated art. Both renderers use the same articulated geometry from creatures.js. software-figures.js projects these meshes in the CPU fallback. Other visuals and effects are procedural. See public/credits.txt for Three.js and font licenses.
+main.js handles gameplay and menus. hazards.js drives physical traps, projectile timing and Slaughter array waves. combat.js controls attack timing and collision. impact.js drives hit reactions, contact effects and death poses in both renderers. soundscape.js synthesizes positional effects locally. labyrinth.js generates seeded levels and navigation. render.js builds Three.js scenes. software.js draws an alternative first-person view without WebGL. The two renderers share gameplay but differ visually. The generated title art is in public/gate.webp. The bestiary portraits and masonry are original generated art. Both renderers use the same articulated geometry from creatures.js. models.js defines the weapons, bell, chimes and travelling pack. facets.js builds shared geometry. software-figures.js projects the same meshes in the CPU fallback. Other visuals and effects are procedural. See public/credits.txt for Three.js and font licenses.
 
 The simulation tests stub rendering or DOM interactions. They do not measure GPU performance or replace playtesting.

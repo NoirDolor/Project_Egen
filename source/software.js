@@ -1,3 +1,5 @@
+import { strokes } from "./impact.js";
+import { arsenal, wield, landmarks, sway } from "./models.js";
 import atlas from "./materials.webp?inline";
 import {
   physical,
@@ -26,6 +28,7 @@ export function software(canvas) {
     table = g.getImageData(0, 0, 512, 512).data;
   };
   materials.src = atlas;
+  const equipment = arsenal();
   const c = canvas.getContext("2d"),
     pi = Math.PI;
   let buffer, w, h, lens, depth, horizon, cos, sin, hero, objects;
@@ -64,7 +67,7 @@ export function software(canvas) {
     c.stroke();
   }
   function build(f) {
-    objects = [...f.statues];
+    objects = [...f.statues, ...landmarks(f)];
     if (f.village) {
       objects.push(...f.relics);
       for (const z of [15, 31, 42])
@@ -171,6 +174,18 @@ export function software(canvas) {
               light *
               (k === 0 || f.village ? 1.33 : k === 2 ? 0.6 : 1) +
             16;
+        }
+        if (floor && k === 2) {
+          const wx = a + (x * d * cos) / lens,
+            wz = b + (x * d * sin) / lens;
+          const seam = Math.min(
+            Math.abs(((wx + 4) % 4) - 2),
+            Math.abs(((wz + 4) % 4) - 2),
+          );
+          if (seam < 0.2) {
+            pixels[ix] += 162 * (1 - seam / 0.2) * fade;
+            pixels[ix + 1] += 41 * (1 - seam / 0.2) * fade;
+          }
         }
         if (f.safe && floor) {
           const offset = Math.abs(a + (x * d * cos) / lens - 12),
@@ -357,8 +372,34 @@ export function software(canvas) {
         );
         c.globalAlpha = 1;
         if (edge) rect(x, top, 2, bottom - top + 1, "#deb78f46");
-        if (k === 2 && Math.sin(u * 6) > 0.979)
-          rect(x, bottom - unit * 0.4, 2, unit * 0.38, "#ff7748");
+        if (k === 0) {
+          for (const y of [0.53, 3.94]) {
+            rect(x, bottom - y * unit, 2, unit * 0.09, "#131526bd");
+            rect(x, bottom - y * unit, 2, unit * 0.021, "#ab977eac");
+          }
+          let off = Math.abs((u % 4) - 2);
+          if ((i + j) % 3 === 0 && off < 1) {
+            if (off > 0.84)
+              rect(x, bottom - 2.63 * unit, 2, unit * 2.1, "#161625ca");
+            const arch = Math.sqrt(1 - off * off);
+            rect(
+              x,
+              bottom - (2.63 + arch) * unit,
+              2,
+              unit * 0.159,
+              "#191929c2",
+            );
+            rect(x, bottom - (2.63 + arch) * unit, 2, unit * 0.033, "#84736e");
+          }
+        }
+        if (k === 2) {
+          const q = Math.floor(u * 1.7);
+          const H = 1.47 + 1.1 * Math.sin(q * 5.3 + i + 1.7 * j);
+          rect(x, bottom - unit * H, 2, unit * H, "#311d27cc");
+          rect(x, bottom - unit * H, 2, unit * 0.035, "#ef5521");
+          if (u * 1.7 - q < 0.08)
+            rect(x, bottom - unit * H, 2, unit * (H - 0.04), "#ff6922");
+        }
         if (eye) rect(x, top, 2, bottom - top + 1, "#1e78af2a");
         continue;
       }
@@ -408,7 +449,13 @@ export function software(canvas) {
           y + size * 0.48,
         );
       });
-    const list = [...objects, ...f.enemies, ...f.stations, f.exit];
+    const list = [
+      ...objects,
+      ...(p.fallen || []),
+      ...f.enemies,
+      ...f.stations,
+      f.exit,
+    ];
     // Project both ends of the mechanism. Break long lines into short segments
     // to avoid drawing through a corridor wall when the camera is near a corner.
     function segment(a, b, ay, by, col, width, sight = false) {
@@ -616,18 +663,35 @@ export function software(canvas) {
         lens /
         Math.max(
           d,
-          o.lamp ? 2.6 : o.hp ? 1.22 : o.kind && o.kind !== "relic" ? 2.8 : 1.8,
+          o.lamp
+            ? 2.6
+            : o.hp || o.fall
+              ? 1.22
+              : o.kind && o.kind !== "relic"
+                ? 2.8
+                : 1.8,
         );
       c.save();
       c.translate(x, horizon + height * z);
       c.scale(z, z);
-      if (o.hp || o.kind || o.statue || o.id === "toy") {
+      if (o.fall || o.hp || o.kind || o.statue || o.id === "toy") {
         c.fillStyle = "#0b051d70";
         c.beginPath();
         c.ellipse(0, -0.035, o.kind ? 1.43 : 0.76, 0.16, 0, 0, pi * 2);
         c.fill();
       }
-      if (o.id === "dry") {
+      if (o.art !== undefined) {
+        sway(o, t, p);
+        if (o.art === "pack") {
+          aura(-0.53, -0.51, 1.58, "#ff913587");
+          c.fillStyle = "#0c07178f";
+          c.beginPath();
+          c.ellipse(0, -0.03, 0.815, 0.13, 0, 0, 2 * pi);
+          c.fill();
+        }
+        drawFigure(c, o, p, t, d, (x - w / 2) / lens, height, cos, sin, z);
+        if (o.art === "pack") aura(-0.53, -0.43, 0.47, "#ffaf5599");
+      } else if (o.id === "dry") {
         c.fillStyle = "#04071988";
         c.beginPath();
         c.ellipse(0, -0.06, 2.04, 0.42, 0, 0, pi * 2);
@@ -1055,11 +1119,20 @@ export function software(canvas) {
             -0.61,
             y + 0.14,
           );
-      } else if (o.hp) {
+      } else if (o.hp || o.fall) {
         drawFigure(c, o, p, t, d, (x - w / 2) / lens, height, cos, sin, z);
       }
       c.restore();
     }
+    strokes(p, (a, b, width, color) => {
+      if (
+        width < 0.003 ||
+        Math.hypot(a.x - p.x, a.z - p.z) < 0.64 ||
+        Math.hypot(b.x - p.x, b.z - p.z) < 0.57
+      )
+        return;
+      segment(a, b, a.y, b.y, "#" + color.toString(16).padStart(6, "0"), width);
+    });
     for (const b of p.bursts || []) {
       const a = b.age / b.life;
       for (let i = 0; i < 16; i++) {
@@ -1084,8 +1157,15 @@ export function software(canvas) {
         );
       }
     }
+    if (field || f.village) {
+      for (let i = 0; i < 48; i++) {
+        const x = (w + i * 52.27 + Math.sin(t * 0.53 + i) * 21) % w,
+          y = (i * 93.35 + t * (field ? 9 : 14)) % h;
+        rect(x, y, 1.65, 1.24, field ? "#fff5bebb" : "#cde3f08e");
+      }
+    }
     if (!field) {
-      for (let i = 0; i < 54; i++) {
+      for (let i = 0; i < (f.village ? 0 : 54); i++) {
         const x = (i * 173.3 + Math.sin(i + t * 0.44) * 24 + w) % w,
           y = (((i * 111.6 - t * (k === 2 ? 32 : 8)) % h) + h) % h;
         rect(x, y, 1, k === 2 ? 2 : 1, k === 2 ? "#ff884a95" : "#ffdb9366");
@@ -1174,49 +1254,23 @@ export function software(canvas) {
           }
         }
     }
+    if (p.hideWeapon) return;
+    const mesh = wield(equipment, p, t, w / h);
     c.save();
-    if (p.hideWeapon) {
-      c.restore();
-      return;
-    }
-    const swing = p.gun ? 0 : Math.sin(Math.pow(1 - p.swing, 0.62) * pi);
-    c.translate(w * 0.755 - swing * w * 0.34, h * 0.87 + Math.sin(p.step) * 4);
-    c.scale(h / 500, h / 500);
-    c.rotate(
-      p.gun
-        ? -0.32 * p.swing ** 3
-        : 0.21 - swing * (p.swingSide > 0 ? 1.28 : 0.87),
+    c.translate(w * 0.5, h * 0.5);
+    c.scale(lens, lens);
+    drawFigure(
+      c,
+      { mesh, art: "weapon" },
+      { x: 0, z: 0, eye: p.eye },
+      t,
+      1,
+      0,
+      0,
+      1,
+      0,
+      lens,
     );
-    rect(-15, 0, 30, 100, "#37212a");
-    if (p.gun) {
-      if (p.swing > 0.74) aura(0, -107, 56, "#ffad39");
-      rect(-27, -92, 54, 113, "#252430");
-      rect(-20, -95, 40, 30, "#b68b52");
-      rect(-4, -101, 8, 10, "#fee9bf");
-    } else {
-      poly("#9fa6bc", -15, 0, -12, -175, 0, -219, 14, -175, 16, 0);
-      poly("#626879", -15, 0, -12, -175, 0, -219, 0, 0);
-      poly("#e8d7b6", -15, 0, -12, -175, 0, -219, -10, -173, -12, 0);
-      poly("#403742", -2, 0, 0, -180, 2, 0);
-      poly("#c3aa7f", 2, -11, 9, -121, 14, -174, 15, -42);
-      for (let j = 1; j <= 5; j++)
-        poly(
-          "#e3b465",
-          -3,
-          -14 * j - 6,
-          0,
-          -14 * j - 11,
-          3,
-          -14 * j - 6,
-          0,
-          -14 * j - 1,
-        );
-      poly("#916439", -63, 6, -60, -15, -41, -6, 41, -6, 60, -15, 63, 6, 0, 13);
-      poly("#edbd7e", -15, 0, 0, -17, 15, 0, 0, 17);
-      poly("#63251f", -10, 0, 0, -11, 10, 0, 0, 11);
-      poly("#ffa857", -5, 0, 0, -8, 5, 0, 0, 8);
-    }
-    rect(-24, 33, 54, 48, "#51424a");
     c.restore();
   }
   return { build, draw, spawn() {} };

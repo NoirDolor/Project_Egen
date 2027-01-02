@@ -117,3 +117,45 @@ assert.equal(active, 0);
 console.log(
   "Four enemy attacks, counterplay, wall cover, stagger, directional audio and cleanup passed",
 );
+import { contactSound } from "./soundscape.js";
+for (const type of [0, 1, 2, 3]) {
+  for (const result of [
+    { gun: true, kill: true, gain: 2 },
+    { brace: true },
+    { cancel: true },
+    {},
+  ]) {
+    contactSound(ctx, hero, { ...enemy, type }, result);
+    assert.equal(active, 0);
+  }
+}
+import { landing, footprints, fadeCombat } from "./impact.js";
+for (const [type, outer, radii] of [
+  [0, false, [2.35]],
+  [1, false, [1.03]],
+  [2, false, [3.45]],
+  [3, false, [4.35]],
+  [3, true, [2.35, 5.35]],
+]) {
+  const e = { type, follow: outer, x: 13, z: 9, aim: 0.43 },
+    p = { landings: [], contacts: [], fallen: [] };
+  landing(p, e);
+  e.follow = !outer;
+  assert.deepEqual(p.landings[0].radii, radii);
+  let checked = 0;
+  footprints(p, (a, b) => {
+    for (const q of [a, b]) {
+      const dx = q.x - e.x,
+        dz = q.z - e.z,
+        d = Math.hypot(dx, dz);
+      assert(radii.some((r) => Math.abs(d - r) < 1e-7));
+      if (!type)
+        assert((Math.sin(e.aim) * dx + Math.cos(e.aim) * dz) / d > 0.15999);
+    }
+    checked++;
+  });
+  assert(checked >= 18);
+  fadeCombat(p, 0.24);
+  assert(!p.landings.length);
+}
+console.log("Rake angle, landing radii and both Keeper phases passed");

@@ -74,3 +74,27 @@ export function creatureSound(ctx, p, e, event) {
     if (far) foley(ctx, pitch, pitch * 0.38, 1.02, 0.055 * v, -pan, 3, 0.29);
   }
 }
+
+// Distinct contact surfaces without adding samples or requiring a network.
+export function contactSound(ctx, p, e, b) {
+  const pan = direction(p, e),
+    heavy = e.type >= 2;
+  const amount = 0.9 * Math.min(1, 5 / (1 + Math.hypot(e.x - p.x, e.z - p.z)));
+  const tap = (hz, end, len, vol, q, delay = 0) =>
+    foley(ctx, hz, end, len, amount * vol, pan, q, delay);
+  // A stone or metal strike has a sharper attack than a hit on cloth or foliage.
+  const pitch = [1670, 2440, 790, 3210][e.type];
+  tap(pitch * 1.4, pitch * 0.32, 0.105, heavy ? 0.35 : 0.24, 2.4, 0.024);
+  tap(b.gun ? 392 : 263, 63, heavy ? 0.31 : 0.21, 0.39, 1.06, 0.032);
+  if (b.brace) {
+    tap(4180, 2320, 0.27, 0.27, 12, 0.034);
+    tap(2240, 1770, 0.37, 0.19, 17, 0.049);
+  } else if (b.cancel) {
+    tap(975, 112, 0.26, 0.35, 4, 0.062);
+  }
+  if (!b.kill) return;
+  tap(pitch * 0.6, 65, 0.49, 0.31, 3.4, 0.095);
+  if (e.type === 2 || e.type === 3) tap(272, 49, 0.52, 0.41, 1.33, 0.33);
+  if (e.type === 1) tap(3660, 490, 0.25, 0.18, 1.4, 0.216);
+  if (b.gain) tap(470, 2940, 0.58, 0.118, 4.1, 0.21);
+}

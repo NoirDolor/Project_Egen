@@ -7,7 +7,7 @@ const camera = new Matrix4(),
   m = new Matrix4();
 export function drawFigure(c, e, p, t, d, offset, height, cos, sin, side) {
   if (!e.mesh) rig(e);
-  pose(e, p, t);
+  if (e.art === undefined) pose(e, p, t);
   if (!e.mesh.visible) return;
   e.mesh.updateMatrixWorld();
   camera.set(
@@ -29,7 +29,7 @@ export function drawFigure(c, e, p, t, d, offset, height, cos, sin, side) {
     1,
   );
   const faces = [];
-  e.mesh.traverse((o) => {
+  e.mesh.traverseVisible((o) => {
     if (!o.isMesh) return;
     m.multiplyMatrices(camera, o.matrixWorld);
     const v = m.elements,
@@ -68,7 +68,8 @@ export function drawFigure(c, e, p, t, d, offset, height, cos, sin, side) {
         Math.min(
           255,
           Math.round(
-            255 * l * Math.pow(col[i + j], 0.4545) + (e.flash > 0 ? 57 : 0),
+            255 * l * Math.pow(col[i + j], 0.4545) +
+              (e.lit ? [85, 47, 29][j] : 0),
           ),
         );
       faces.push([

@@ -1,3 +1,5 @@
+import { strokes } from "./impact.js";
+import { arsenal, wield, landmarks, sway } from "./models.js";
 import atlas from "./materials.webp?inline";
 import {
   physical,
@@ -14,6 +16,7 @@ import * as T from "three";
 import { point, dist, dirs } from "./labyrinth.js";
 const PI = Math.PI;
 const cube = new T.BoxGeometry(),
+  basalt = new T.CylinderGeometry(0.5, 0.53, 1, 6),
   disc = new T.CylinderGeometry(0.5, 0.5, 1, 48),
   gem = new T.OctahedronGeometry(),
   cone = new T.ConeGeometry(0.5, 1, 7),
@@ -730,71 +733,6 @@ function sealModel(scene) {
   return g;
 }
 
-function weapon(cam, gun) {
-  const g = group(cam);
-  if (gun) {
-    box(g, 0x483531, 0, -0.07, 0, 0.074, 0.18, 0.08).rotation.x = -0.33;
-    box(g, 0x5c606b, 0, 0.05, -0.135, 0.076, 0.085, 0.4);
-    box(g, 0xa08a5c, 0, 0.03, -0.07, 0.118, 0.104, 0.134);
-    box(g, 0xe4b16a, 0, 0.1, -0.309, 0.014, 0.02, 0.02);
-  } else {
-    box(g, 0x48261e, 0, -0.12, 0, 0.05, 0.25, 0.05);
-    box(g, 0xa37a45, 0, 0, 0, 0.34, 0.038, 0.052);
-    shape(g, gem, 0xf4aa4b, 0, 0, 0.028, 0.045, 0.055, 0.025, "lit");
-    for (let s of [-1, 1]) {
-      box(g, 0x785432, s * 0.165, 0.02, 0, 0.03, 0.08, 0.043).rotation.z =
-        -s * 0.44;
-      box(
-        g,
-        s === 1 ? 0xb1babd : 0x788293,
-        s * 0.021,
-        0.31,
-        0,
-        0.042,
-        0.56,
-        0.035,
-        null,
-      ).rotation.y = -s * 0.32;
-      box(g, 0xe0e3df, s * 0.044, 0.31, 0, 0.007, 0.56, 0.012);
-    }
-    shape(g, cone, 0xbac0c8, 0, 0.67, 0, 0.098, 0.16, 0.043);
-    box(g, 0x47434a, 0, 0.294, 0.025, 0.013, 0.495, 0.005);
-    for (let s of [-1, 1]) {
-      box(g, 0xdfb76b, s * 0.057, 0.037, 0.025, 0.146, 0.02, 0.018).rotation.z =
-        -s * 0.38;
-      shape(g, orb, 0xc28d57, s * 0.177, 0.059, 0, 0.043, 0.047, 0.057);
-      box(g, 0xeac286, s * 0.011, 0.124, 0.027, 0.003, 0.172, 0.004);
-      for (let j = 0; j < 4; j++)
-        shape(
-          g,
-          gem,
-          0xca9d62,
-          s * 0.017,
-          0.079 + j * 0.035,
-          0.03,
-          0.007,
-          0.014,
-          0.005,
-        );
-    }
-    for (let j = 0; j < 4; j++)
-      box(g, 0x271e25, 0, -0.067 - j * 0.028, 0.068, 0.094, 0.009, 0.013);
-    for (let j = 0; j < 2; j++)
-      box(
-        g,
-        0xb58950,
-        0.03,
-        -0.183 - j * 0.04,
-        0.071,
-        0.153,
-        0.018,
-        0.148,
-      ).rotation.x = -0.53;
-  }
-  box(g, 0x443633, 0, -0.122, 0.02, 0.11, 0.135, 0.11);
-  box(g, 0x625355, 0.036, -0.194, 0.08, 0.13, 0.15, 0.14).rotation.x = -0.58;
-  return g;
-}
 function effigy(scene, o) {
   const g = group(scene, o.x, 0, o.z),
     stone = 0x77798a,
@@ -983,6 +921,20 @@ function battleLayer(scene) {
     mesh.setMatrixAt(mesh.count, obj.matrix);
     mesh.setColorAt(mesh.count++, c.set(tint));
   }
+  const dir = new T.Vector3(),
+    axis = new T.Vector3(0, 1, 0);
+  function ray(a, b, width, tint) {
+    if (mesh.count >= mesh.instanceMatrix.count || width < 0.001) return;
+    dir.set(b.x - a.x, b.y - a.y, b.z - a.z);
+    const length = dir.length();
+    if (length < 0.0001) return;
+    obj.quaternion.setFromUnitVectors(axis, dir.divideScalar(length));
+    obj.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
+    obj.scale.set(width * 0.58, length * 0.64, width * 0.58);
+    obj.updateMatrix();
+    mesh.setMatrixAt(mesh.count, obj.matrix);
+    mesh.setColorAt(mesh.count++, c.set(tint));
+  }
   return (f, p, t) => {
     mesh.count = 0;
     for (const e of f.enemies)
@@ -1036,6 +988,13 @@ function battleLayer(scene) {
         );
       }
     }
+    strokes(p, (a, b, w, col) => {
+      const dx = a.x - p.x,
+        dz = a.z - p.z;
+      if (dx * dx + dz * dz < 0.42 || Math.hypot(b.x - p.x, b.z - p.z) < 0.57)
+        return;
+      ray(a, b, w, col);
+    });
     mesh.visible = mesh.count > 0;
     if (mesh.visible) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -1055,8 +1014,15 @@ export function renderer(canvas) {
     0.27,
     -0.49,
   );
-  const sword = weapon(cam, false),
-    gun = weapon(cam, true);
+  // Render the foreground independently so the blade never sinks into masonry.
+  const equipment = arsenal(),
+    hands = new T.Scene(),
+    front = new T.PerspectiveCamera(73, 1, 0.08, 4);
+  hands.add(...equipment);
+  const fill = add(hands, new T.HemisphereLight(0xffe4c3, 0x706387, 1.34));
+  add(hands, new T.DirectionalLight(0xffedd8, 1.82), -2, 3, 2);
+  add(hands, new T.DirectionalLight(0x8ec4ee, 0.98), 3, 1, -2);
+  let monuments;
   let effects,
     fireflies,
     props,
@@ -1089,6 +1055,24 @@ export function renderer(canvas) {
     scene = new T.Scene();
     scene.add(cam);
     flames = [];
+    monuments = landmarks(f);
+    for (const o of monuments) {
+      scene.add(o.mesh);
+      if (o.art === "pack") {
+        shadow(o.mesh, 2.4, 1.55);
+        const x = o.x - 0.45,
+          z = o.z + 0.35;
+        const halo = glow(scene, x, 0.48, z, 0xff951e, 1.55);
+        o.halo = halo;
+        o.lamp = add(
+          scene,
+          new T.PointLight(0xff9947, 5.2, 4.6),
+          x,
+          0.79,
+          z + 0.33,
+        );
+      }
+    }
     trail = [];
     statues = f.statues.map((o) => effigy(scene, o));
     effects = battleLayer(scene);
@@ -1100,7 +1084,7 @@ export function renderer(canvas) {
       r = f.r;
     const wall = [0xdfebff, 0x556957, 0xffb597, 0xffe3b6, 0xb9bcc8][k],
       ground = [0xe1e6f6, 0xe9f8ba, 0xec9d87, 0xffdfc1, 0xe6e0d9][k],
-      fog = [0x203456, 0xc8e6ec, 0x732723, 0x664344, 0x263456][k];
+      fog = [0x172d46, 0xefd7b7, 0x6c261e, 0x523038, 0x23345a][k];
     scene.background = new T.Color(fog);
     scene.fog = new T.FogExp2(
       fog,
@@ -1109,9 +1093,9 @@ export function renderer(canvas) {
     add(
       scene,
       new T.HemisphereLight(
-        field ? 0xfff6d2 : 0xbddaff,
+        field ? 0xfff2cf : f.safe ? 0xffddc2 : 0xb1ccf9,
         ash ? 0xc34526 : 0x554563,
-        field ? 2.1 : f.safe ? 1.25 : 0.83,
+        field ? 1.69 : f.safe ? 1.25 : 0.68,
       ),
     );
     add(
@@ -1121,6 +1105,16 @@ export function renderer(canvas) {
       11,
       4,
     );
+    // Each grove borrows its shadow from the same instanced contact pass.
+    if (field || f.village) {
+      add(
+        scene,
+        new T.DirectionalLight(field ? 0xffe6a2 : 0xb6cbff, field ? 1.2 : 0.65),
+        -4,
+        3,
+        -7,
+      );
+    }
     const batches = new Map(),
       dummy = new T.Object3D();
     function place(geo, color, x, y, z, w, h, d, style, ry = 0, rz = 0) {
@@ -1209,6 +1203,7 @@ export function renderer(canvas) {
           rot = a ? PI / 2 : 0;
         occlusion(u, v, a ? 2.7 : 6.1, a ? 6.1 : 2.7);
         if (field) {
+          occlusion(u - a * 0.98, v - b * 0.98, 5.7, 5.7);
           for (let q = -1; q <= 1; q++)
             place(
               orb,
@@ -1239,6 +1234,25 @@ export function renderer(canvas) {
             }
           }
           if (r() < 0.5) {
+            // A sloping canopy catches the low sun over the irregular tree line.
+            for (let q = 0; q < 5; q++) {
+              const angle = q * 2.4 + i * 0.76 + j;
+              const px = u + a * 1.32 + Math.sin(angle) * 1.05,
+                pz = v + b * 1.32 + Math.cos(angle) * 1.05;
+              place(
+                orb,
+                q % 2 ? 0x426d47 : 0x819651,
+                px,
+                3.92 + q * 0.51,
+                pz,
+                2.51,
+                1.48,
+                2.38,
+                null,
+                angle,
+                0.35,
+              );
+            }
             place(cube, 0x594335, u + a, 3, v + b, 0.5, 6, 0.5);
             for (let h = 0; h < 3; h++)
               place(
@@ -1274,6 +1288,49 @@ export function renderer(canvas) {
         for (let y of [0.32, 3.68, 4.05])
           place(cube, wall, X, y, Z, 0.68, 0.33, 0.68, "tile");
         if (ash) {
+          // Thin seams of fire break through uneven basalt columns.
+          for (let n = 0; n < 6; n++) {
+            const off = (n - 2.5) * 0.59,
+              H = 1.41 + 1.15 * Math.sin(n * 5.3 + i + j * 1.7);
+            const px = u - 0.086 * a + off * b,
+              pz = v - 0.086 * b + off * a;
+            place(
+              basalt,
+              0x402329,
+              px,
+              H * 0.5,
+              pz,
+              0.57,
+              H,
+              0.588,
+              null,
+              rot,
+              0.068 * Math.sin(n),
+            );
+            place(
+              basalt,
+              0xff5b20,
+              px,
+              H + 0.028,
+              pz,
+              0.48,
+              0.051,
+              0.48,
+              "lit",
+            );
+            if (n % 3 === 1)
+              place(
+                gem,
+                0xf06022,
+                px - a * 0.285,
+                H * 0.5,
+                pz - b * 0.285,
+                0.046,
+                H * 0.72,
+                0.05,
+                "lit",
+              );
+          }
           for (let n = 0; n < 4; n++)
             place(
               orb,
@@ -1288,6 +1345,55 @@ export function renderer(canvas) {
               rot,
               r() * 0.23 - 0.12,
             );
+        }
+        if (k === 0) {
+          // Moulded plinths and receding blind tracery on the keep walls.
+          for (const y of [0.56, 3.94])
+            place(
+              cube,
+              0x675c59,
+              u - 0.133 * a,
+              y,
+              v - 0.133 * b,
+              4,
+              0.076,
+              0.13,
+              "tile",
+              rot,
+            );
+          if ((i + j * 3 + a) % 3 === 0) {
+            for (const s of [-1, 1]) {
+              place(
+                cube,
+                0x474656,
+                u - 0.11 * a + 0.92 * b * s,
+                1.61,
+                v - 0.11 * b + 0.92 * a * s,
+                0.143,
+                2.09,
+                0.17,
+                "tile",
+                rot,
+              );
+              for (let q = 0; q < 5; q++) {
+                const theta = ((q + 0.5) * PI) / 10,
+                  offset = 0.92 * Math.cos(theta) * s;
+                place(
+                  cube,
+                  0x8c8179,
+                  u - 0.12 * a + offset * b,
+                  2.65 + 0.92 * Math.sin(theta),
+                  v - 0.12 * b + offset * a,
+                  0.15,
+                  0.324,
+                  0.21,
+                  "tile",
+                  rot,
+                  s * theta * (a ? -1 : 1),
+                );
+              }
+            }
+          }
         }
         if (k === 0 && r() < 0.34) {
           for (let n = 0; n < 5; n++) {
@@ -1450,7 +1556,7 @@ export function renderer(canvas) {
           r() - 0.5,
         );
       }
-      if (!field && r() < 0.35)
+      if (!field && r() < 0.35 && dist({ x, z }, f.spawn) > 7)
         for (let q = 0; q < 5; q++)
           place(
             cone,
@@ -1660,12 +1766,18 @@ export function renderer(canvas) {
       void main(){
         vec3 n=normalize(dir);
         vec3 colour=mix(vec3(.92,.79,.56),vec3(.052,.27,.58),smoothstep(-.12,.75,n.y));
+        vec2 cloud=n.xz/max(.09,n.y);
+        float plume=sin(cloud.x*3.+sin(cloud.y*5.))*.32+sin(cloud.y*7.+sin(cloud.x*4.))*.29+sin(cloud.x*7.+cloud.y*11.)*.16;
+        colour=mix(colour, vec3(.98,.91,.78), smoothstep(.14,.72,plume)*smoothstep(.12,.55,n.y)*.58);
         float sun=max(0.,dot(n,normalize(vec3(.37,.48,-1.))));
         colour+=vec3(1.,.78,.32)*(.8*pow(sun,33.)+1.6*smoothstep(.996,.998,sun));
         ${
           f.village
             ? `float moon=max(0.,dot(n,normalize(vec3(-.18,.42,-1.))));
         colour=mix(vec3(.19,.139,.185),vec3(.009,.017,.056),smoothstep(.0,.65,n.y));
+        vec2 st=n.xz/max(.15,n.y)*86.;
+        float star=fract(sin(dot(floor(st),vec2(12.9898,78.233)))*43758.5453);
+        colour+=vec3(.48,.62,.87)*step(.988,star)*(1.-smoothstep(.0,.16,length(fract(st)-.5)))*smoothstep(.15,.55,n.y);
         colour+=vec3(.56,.68,.81)*(.19*pow(moon,46.)+.95*smoothstep(.9964,.9969,moon));`
             : ""
         }
@@ -1722,31 +1834,35 @@ export function renderer(canvas) {
     light.color.set(eye ? 0x69dfff : 0xffddac);
     light.intensity = eye ? 16 : f.kind === 1 ? 1.4 : f.safe ? 7 : 8.5;
     particles.material.color.set(
-      eye ? 0xffdf87 : f.kind === 2 ? 0xff6938 : 0xffdb8f,
+      eye
+        ? 0xffdf87
+        : [0xffdb8f, 0xfff6dc, 0xff6938, 0xffbb76, 0xbedbff][f.kind],
     );
-    const held = p.gun ? gun : sword;
-    sword.visible = !p.hideWeapon && !p.gun;
-    gun.visible = !p.hideWeapon && !!p.gun;
-    const progress = 1 - p.swing,
-      side = p.swingSide || 1;
-    const hit = Math.sin(PI * Math.pow(progress, 0.62));
-    const recoil = Math.pow(p.swing, 3);
-    const sweep = hit * (side < 0 ? 0.62 : 1);
-    const bob = Math.sin(p.step * 0.5) * 0.014;
-    const firing = p.gun && p.swing > 0.74;
-    flash.intensity = firing ? 3.8 : p.impact ? 1.8 * recoil : 0;
-    flash.color.set(0xffb15f);
-    held.position.set(
-      Math.min(0.345, cam.aspect * 0.215) + bob - (p.gun ? 0 : 0.58 * sweep),
-      -0.312 +
-        Math.sin(p.step) * 0.014 +
-        (p.gun ? 0.055 * recoil : 0.084 * hit * side),
-      -0.54 + (p.gun ? 0.072 * recoil : -0.077 * hit),
-    );
-    held.rotation.set(
-      p.gun ? recoil * 0.43 : -0.64 - hit * 0.62,
-      p.gun ? 0 : side * hit * 0.38,
-      p.gun ? 0 : -0.28 + hit * (side === 1 ? 1.54 : -0.82),
+    wield(equipment, p, time, cam.aspect);
+    for (const o of monuments) {
+      sway(o, time, p);
+      if (o.lamp) {
+        o.lamp.intensity =
+          5 + 0.51 * Math.sin(time * 8) + 0.24 * Math.cos(time * 14);
+        o.halo.scale.setScalar(1.64 + 0.114 * Math.sin(time * 8));
+      }
+    }
+    flash.intensity = p.reduced
+      ? 0
+      : p.gun && p.swing > 0.78
+        ? 4.6
+        : p.impact
+          ? 1.8 * p.swing ** 3
+          : 0;
+    flash.color.set(!p.gun && p.blade ? 0x87edff : 0xffba63);
+    fill.color.set(
+      eye
+        ? 0x77dcff
+        : f.kind === 2
+          ? 0xff8f51
+          : f.kind === 1
+            ? 0xd7f6ff
+            : 0xffe4c3,
     );
     const lamps = scene.children.filter((c) => c.name === "sconce");
     const near = flames
@@ -1770,11 +1886,11 @@ export function renderer(canvas) {
     for (let i = 0; i < fireflies.length; i++) {
       const m = fireflies[i],
         u = m.speed * time;
-      const y = m.y + u * [0.071, 0.18, 0.82, 0.23, 0.087][f.kind];
+      const y = m.y + u * [0.071, -0.23, 0.92, 0.23, -0.38][f.kind];
       pos.setXYZ(
         i,
         p.x + wrap(m.x - p.x + Math.sin(u)),
-        y % 5,
+        ((y % 5) + 5) % 5,
         p.z + wrap(m.z - p.z + Math.cos(0.6 * u)),
       );
     }
@@ -1801,9 +1917,8 @@ export function renderer(canvas) {
       head.position.y =
         2.46 + (p.awake ? 0.036 * Math.sin(time * 2.48 + o.x) : 0);
     }
-    for (let e of f.enemies) {
-      pose(e, p, time);
-    }
+    for (let e of f.enemies) pose(e, p, time);
+    for (let e of p.fallen || []) pose(e, p, time);
     for (const t of f.traps) drawTrap(t, eye, time);
     prison.visible = !!p.lock;
     if (p.lock) {
@@ -1844,6 +1959,14 @@ export function renderer(canvas) {
       } else if (o.visible && relative.z > -0.54) o.visible = false;
     });
     web.render(scene, cam);
+    if (!p.hideWeapon) {
+      front.aspect = cam.aspect;
+      front.updateProjectionMatrix();
+      web.autoClear = false;
+      web.clearDepth();
+      web.render(hands, front);
+      web.autoClear = true;
+    }
   }
   return { build, draw, spawn: (e) => monster(scene, e) };
 }

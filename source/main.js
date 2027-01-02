@@ -1,3 +1,5 @@
+import { contact, fall, fadeCombat, landing } from "./impact.js";
+import { contactSound } from "./soundscape.js";
 import {
   physical,
   trigger,
@@ -41,6 +43,7 @@ const set = (k, v) => {
 let best = get("depth"),
   sensitivity = get("look", 22),
   sound = get("sound", 1),
+  quietEffects = get("quietEffects", 0),
   showWeapon = get("weapon", 1),
   ctx,
   view,
@@ -220,7 +223,7 @@ function guide() {
         ["Open the Eye · Interact", "Q · E"],
         ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
       ]) +
-      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><small>The Iron Veil · 0.6 · Desktop</small>",
+      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Interrupted means your hit stopped the attack. Braced means the enemy can finish its attack. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><small>Aftershock · 0.8 · Desktop</small>",
     [
       ["Denizens of the labyrinth", bestiary],
       ["Return", p && $("home").hidden ? pause : home, true],
@@ -237,6 +240,8 @@ function settings() {
       (sound ? "checked" : "") +
       '></label><label>Show weapon · V<input type="checkbox" id="weaponView" ' +
       (showWeapon ? "checked" : "") +
+      '></label><label>Reduced combat effects<input type="checkbox" id="quietEffects" ' +
+      (quietEffects ? "checked" : "") +
       "></label>",
     [["Done", p && $("home").hidden ? pause : home, true]],
   );
@@ -246,6 +251,11 @@ function settings() {
   };
   $("snd").onchange = toggle;
   $("weaponView").onchange = toggleWeapon;
+  $("quietEffects").onchange = (event) => {
+    quietEffects = +event.target.checked;
+    set("quietEffects", quietEffects);
+    if (p) p.reduced = !!quietEffects;
+  };
 }
 function toggleWeapon() {
   showWeapon = 1 - showWeapon;
@@ -446,6 +456,11 @@ function enter(n) {
     deep: Math.max(p.deep, n),
     impact: 0,
     bursts: [],
+    contacts: [],
+    fallen: [],
+    landings: [],
+    lastStrike: null,
+    reduced: !!quietEffects,
     callIn: 3.7,
     pulseIn: 1.1,
     discovery: false,
@@ -786,6 +801,8 @@ function target() {
   return best;
 }
 function attack(e) {
+  if (e && e.hp <= 0) return;
+  p.lastStrike = null;
   p.cool = p.gun ? 0.56 : 0.42;
   p.swing = 1;
   p.swingSide *= -1;
@@ -807,29 +824,40 @@ function attack(e) {
   p.lethal = e.hp <= 0;
   tone(p.lethal ? 109 : 278, 46, 0.19, 0.075, "triangle");
   if (!p.gun) tone(1476, 380, 0.115, 0.021, "sine");
-  burst(e, p.lethal ? "kill" : "hit");
-  if (!p.lethal) stagger(e, p, move);
-  if (sound) foley(ctx, 3100, 255, 0.28, 0.28, direction(p, e), 0.82);
-  if (e.hp > 0) return;
-  e.mesh?.removeFromParent();
+  const b = contact(p, e);
+  if (!p.lethal) {
+    const stopped = stagger(e, p, move);
+    b.cancel = stopped && b.early;
+    b.brace = !stopped && b.early;
+    if (sound) contactSound(ctx, p, e, b);
+    return;
+  }
+  // Scoring and the seal resolve on the killing blow. Only the pose remains.
+  fall(p, e);
   f.enemies.splice(f.enemies.indexOf(e), 1);
   p.kills++;
   let shade = p.cleared.has(f.n) || e.summon,
     amount = [10, 8, 14, 35][e.type];
+  const before = shade ? p.shade : p.raw;
   if (!shade && e.type === 1 && p.shinki)
     p.imp += Math.min(amount, Math.max(0, (p.awake ? 400 : 150) - p.raw));
   if (shade) p.shade = Math.min(p.awake ? 150 : 50, p.shade + amount);
   else if (p.shinki) p.raw = Math.min(p.awake ? 400 : 150, p.raw + amount);
+  b.shade = !!shade;
+  b.gain = Math.max(0, (shade ? p.shade : p.raw) - before);
+  if (sound) contactSound(ctx, p, e, b);
   if (e.type === 3 && !shade) {
     p.recipe = true;
     notify("Keeper’s heart  ·  Hōhin recipe learned");
   } else
     notify(
-      shade
-        ? "Shade harvested"
-        : p.shinki
-          ? "Corrupted essence harvested"
-          : "No vessel  ·  Essence lost",
+      b.gain
+        ? "+" + b.gain + (shade ? " shade" : " corrupted essence")
+        : shade
+          ? "Shade storage full"
+          : p.shinki
+            ? "Vessel full"
+            : "No vessel  ·  Essence lost",
       1.1,
     );
   if (
@@ -886,11 +914,65 @@ function spring(t, hit) {
     );
 }
 function landmark() {
+  if (p.lock) return;
   return f.relics.find(
-    (o) => dist(p, o) < o.range && (o.id === "dry" || f.visible(p, o)),
+    (o) =>
+      dist(p, o) < o.range &&
+      (o.id !== "pack" ||
+        (!p.combat &&
+          (o.x - p.x) * Math.sin(p.yaw) - (o.z - p.z) * Math.cos(p.yaw) >
+            0.65 * dist(p, o))) &&
+      (o.id === "dry" || f.visible(p, o)),
   );
 }
 function inspect(o) {
+  if (o.id === "pack") {
+    const lines = {
+      1: [
+        "I cast twelve bells for Bellfall. One for every child still in the village.",
+        "Tonight, when I struck the last one, something under the stones struck back.",
+        "A strip of blue wool marks the page.",
+      ],
+      2: [
+        "My daughter asked me to bring her a piece of the sky.",
+        "I climbed the tallest pine to break some off. There were fingerprints on the other side.",
+        "The drawing of a small hand fits inside a much larger print.",
+      ],
+      3: [
+        "I took the tongues out of every bell. The ringing kept my little girl awake.",
+        "She slept at last. I lay beside her and counted thirteen notes.",
+        "A wheel for a wooden horse is pressed into the binding.",
+      ],
+      8: [
+        "She put her ear against my chest this morning. She said she could hear the village.",
+        "I tried to tell her to run. All I could do was ring.",
+        p.letter
+          ? "You recognise the loose knot from the thirteenth statue."
+          : "Blue wool, tied in a loose knot.",
+      ],
+    }[f.n];
+    // A struck bell with inharmonic partials.
+    for (const [hz, len, gain] of [
+      [154, 2.4, 0.039],
+      [308.6, 2.95, 0.049],
+      [421.2, 1.09, 0.028],
+      [793, 1.44, 0.013],
+      [1443, 0.51, 0.008],
+    ])
+      tone(hz, hz * 0.996, len, gain);
+    return menu(
+      "journal",
+      "The bellmaker",
+      '<div class="parchment"><p>' +
+        lines[0] +
+        "</p><p>" +
+        lines[1] +
+        "</p><i>" +
+        lines[2] +
+        "</i></div>",
+      [["Close journal", resume, true]],
+    );
+  }
   if (o.id === "dry") {
     if (sound) foley(ctx, 477, 91, 0.86, 0.2);
     return notify("The basin is split. Nothing here can be purified.", 3);
@@ -1007,6 +1089,7 @@ function move(o, x, z) {
 const held = (k) => (keys[k] ? 1 : 0);
 function tick(dt) {
   p.elapsed += dt;
+  fadeCombat(p, dt);
   for (const b of p.bursts) b.age += dt;
   p.bursts = p.bursts.filter((b) => b.age < b.life);
   breathe(dt);
@@ -1091,18 +1174,19 @@ function monsterHit(d, e) {
   hurt(d, "Slain by " + names[e.type] + ".", e);
 }
 function monsterCue(event, e) {
+  if ((event === "strike" && e.type !== 1) || event === "land") landing(p, e);
   if (sound && f.visible(e, p)) creatureSound(ctx, p, e, event);
   if ((event === "strike" && e.type >= 2) || event === "land") burst(e, "dust");
 }
 function burst(e, type) {
-  const y = type === "dust" ? 0.07 : [1.45, 0.77, 1.47, 1.7][e.type];
+  const y = 0.07;
   p.bursts.push({
     x: e.x,
     z: e.z,
     y,
     type,
     age: 0,
-    life: type === "kill" ? 0.68 : 0.34,
+    life: 0.34,
   });
   if (p.bursts.length > 10) p.bursts.shift();
 }
@@ -1199,13 +1283,33 @@ function hud() {
           '%"></i></span>'
       : "",
   );
+  const lastHit = p.lastStrike;
+  const result = p.lethal
+    ? "Slain"
+    : lastHit?.cancel
+      ? "Interrupted"
+      : lastHit?.brace
+        ? "Braced"
+        : "";
   html(
     "hitText",
-    p.impact ? (p.lethal ? "Slain · " : "") + "−" + p.damage : "",
+    p.impact
+      ? "<strong>−" +
+          p.damage +
+          "</strong>" +
+          (result ? "<small>" + result + "</small>" : "")
+      : "",
   );
+
   $("hitText").style.opacity = Math.min(1, p.impact * 6);
-  $("hitText").style.marginTop = -(0.39 - p.impact) * 61 + "px";
-  $("hitText").style.color = p.lethal ? "#ffbd69" : "#fff0cc";
+  $("hitText").style.marginTop = p.reduced ? 0 : -(0.39 - p.impact) * 40 + "px";
+  $("hitText").style.color = p.lethal
+    ? "#ffca76"
+    : lastHit?.cancel
+      ? "#8ff7ea"
+      : lastHit?.brace
+        ? "#ffad73"
+        : "#fff0cc";
   $("incoming").style.opacity = p.incoming != null ? Math.min(1, p.hit * 3) : 0;
   $("incoming").style.transform =
     "translate(-50%,-50%) rotate(" + ((p.incoming ?? 0) - p.yaw) + "rad)";
@@ -1234,7 +1338,10 @@ function hud() {
   );
   if (threat)
     $("threat").style.setProperty("--wind", Math.ceil(threat.wind * 100) + "%");
-  html("cross", p.impact ? "✦" : e ? "⊹" : "◇");
+  html("cross", p.impact > 0.22 ? "✦" : e ? "⊹" : "◇");
+  $("cross").style.scale = p.reduced
+    ? "1"
+    : String(1 + Math.max(0, p.impact - 0.24) * 2.4);
   $("cross").style.color = p.impact ? "#ffd471" : e ? "#ff9972" : "#fff4df";
   const chest = f.stations.find((x) => x.kind === "relic");
   if (active && chest) {
@@ -1345,7 +1452,9 @@ function hud() {
     : "";
   $("hud").dataset.eye = active ? "on" : "off";
   $("life").style.color = p.hit ? "#ff755c" : "";
-  $("injury").style.opacity = p.hit ? Math.min(0.8, p.hit * 2) : 0;
+  $("injury").style.opacity = p.hit
+    ? Math.min(p.reduced ? 0.15 : 0.72, p.hit * 1.9)
+    : 0;
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1372,6 +1481,7 @@ window.onkeydown = (e) => {
         "play",
         "acquiring",
         "letter",
+        "journal",
         "unlocked",
         "pack",
         "shrine",
@@ -1414,10 +1524,20 @@ window.onkeydown = (e) => {
       pack();
       break;
     case "Digit1":
+      if (p.gun) {
+        p.swing = 0;
+        p.lastStrike = null;
+        p.impact = 0;
+      }
       p.gun = false;
       break;
     case "Digit2":
-      if (p.pistol) p.gun = true;
+      if (p.pistol && !p.gun) {
+        p.gun = true;
+        p.swing = 0;
+        p.lastStrike = null;
+        p.impact = 0;
+      }
       break;
   }
 };

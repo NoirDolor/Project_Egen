@@ -1,3 +1,5 @@
+import { strokes } from "./impact.js";
+import { arsenal, wield, landmarks, sway } from "./models.js";
 import {
   physical,
   trapPose,
@@ -16,6 +18,7 @@ import assert from "node:assert/strict";
 let checked = 0;
 class Check {
   setSize() {}
+  clearDepth() {}
   render(scene, camera) {
     scene.updateMatrixWorld();
     scene.traverse((obj) => {
@@ -34,6 +37,11 @@ const ctx = {
   },
 };
 const target = {
+  strokes,
+  arsenal,
+  wield,
+  landmarks,
+  sway,
   CAGE,
   bolts,
   boltHeight,
@@ -203,4 +211,130 @@ console.log(
   "Validated scene transforms across seven floors:",
   checked,
   "meshes",
+);
+
+// Sample the complete stroke, including projected wrist and barrel positions.
+const models = arsenal();
+const v = new THREE.Vector3();
+for (const aspect of [4 / 3, 16 / 9, 21 / 9]) {
+  for (let type = 0; type < 3; type++)
+    for (const side of [-1, 1]) {
+      for (let j = 0; j <= 24; j++) {
+        const swing = 1 - j / 24;
+        const p = {
+          swing,
+          swingSide: side,
+          gun: type === 2,
+          blade: type === 1,
+          step: 0,
+          eye: 1,
+        };
+        const g = wield(models, p, 1, aspect);
+        assert.equal(g, models[type]);
+        assert.equal(models.filter((m) => m.visible).length, 1);
+        g.updateMatrixWorld();
+        const sleeve = g.getObjectByName("sleeve");
+        v.set(0, 1, 0).applyMatrix4(sleeve.matrixWorld);
+        assert(v.y < -0.6 && v.z < -0.23);
+        if (type === 2)
+          assert.equal(g.getObjectByName("fire").visible, swing > 0.78);
+        g.traverseVisible((o) => {
+          if (!o.isMesh) return;
+          const a = o.geometry.attributes.position;
+          for (let i = 0; i < a.count; i++) {
+            v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld);
+            assert(v.z < -0.08 && Number.isFinite(v.x + v.y + v.z));
+          }
+        });
+      }
+    }
+}
+wield(models, { hideWeapon: true }, 1, 1.5);
+assert(models.every((m) => !m.visible));
+console.log(
+  "450 sampled weapon poses, muzzle flash timing, foreground camera clearance and hide toggle passed",
+);
+
+// Exercise the actual instanced combat layer with all four rig variants.
+import { contact, fall, fadeCombat } from "./impact.js";
+const arena = generate(345, 2);
+const player = {
+  ...arena.spawn,
+  y: 0,
+  eye: 0,
+  yaw: 0,
+  pitch: 0,
+  step: 0,
+  swingSide: 1,
+  swing: 1,
+  contacts: [],
+  fallen: [],
+  bursts: [],
+};
+arena.enemies = [0, 1, 2, 3].map((type, i) => ({
+  x: player.x + i - 0.9,
+  z: player.z - 3.8,
+  type,
+  flash: 0.19,
+  wind: 0.5,
+}));
+view.build(arena);
+const twin = { ...arena.enemies[0], flash: 0 };
+rig(twin);
+pose(twin, player, 0);
+for (const e of arena.enemies) {
+  player.gun = e.type === 1;
+  player.lethal = true;
+  const b = contact(player, e);
+  b.gain = 8;
+  b.shade = e.type === 2;
+  fall(player, e);
+}
+arena.enemies = [];
+const bodies = player.fallen.slice();
+view.draw(arena, player, 0.01);
+assert.notEqual(
+  twin.surfaces[0][0].material,
+  bodies[0].surfaces[0][0].material,
+);
+assert.equal(twin.surfaces[0][0].material, twin.surfaces[0][1]);
+let count = 0;
+for (let i = 0; i < 68; i++) {
+  fadeCombat(player, 1 / 60);
+  const t = (i + 1) / 60;
+  view.draw(arena, player, t);
+  strokes(player, (a, b, w, c) => {
+    assert(Number.isFinite(a.x + a.y + a.z + b.x + b.y + b.z + w + c));
+    assert(w > 0 && w < 0.12);
+    count++;
+  });
+  if (i === 2) {
+    let normal = 0,
+      low = 0;
+    strokes(player, () => normal++);
+    player.reduced = true;
+    strokes(player, () => low++);
+    assert(low > 0 && low < normal);
+    player.reduced = false;
+  }
+  if (i === 14) {
+    // No effect transform can accumulate from one draw call to the next.
+    for (const e of player.fallen) {
+      const previous = e.joints.body.matrixWorld.clone();
+      pose(e, player, t);
+      e.mesh.updateMatrixWorld();
+      assert(previous.equals(e.joints.body.matrixWorld));
+    }
+  }
+}
+assert(count > 1000);
+assert(
+  !player.fallen.length &&
+    !player.contacts.length &&
+    bodies.every((e) => !e.mesh.parent),
+);
+console.log(
+  "All four death sequences, isolated hit tints, reduced effects and cleanup passed across",
+  count,
+  "impact strokes",
 );

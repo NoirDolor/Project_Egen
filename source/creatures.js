@@ -1,3 +1,5 @@
+import { react } from "./impact.js";
+import { sculpt } from "./facets.js";
 // Both renderers share joint pivots, colours, poses and faceted geometry.
 import * as T from "three";
 const pi = Math.PI,
@@ -12,56 +14,7 @@ const bone = 0xe8cc91,
   iron = 0x353449,
   dark = 0x191522;
 function template(kind) {
-  const root = new T.Group();
-  function joint(parent, name, x, y, z) {
-    const o = new T.Group();
-    o.name = name;
-    o.position.set(x, y, z);
-    parent.add(o);
-    return o;
-  }
-  // Bake the decorative pieces of each rigid limb into a single draw call.
-  function part(
-    j,
-    geo,
-    c,
-    x,
-    y,
-    z,
-    w,
-    h,
-    d,
-    rx = 0,
-    rz = 0,
-    ry = 0,
-    light = false,
-  ) {
-    const attrs = (j.userData[light ? "fire" : "skin"] ??= {
-      pos: [],
-      rgb: [],
-    });
-    const col = new T.Color(c),
-      v = new T.Vector3(),
-      mat = new T.Matrix4().compose(
-        new T.Vector3(x, y, z),
-        new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)),
-        new T.Vector3(w, h, d),
-      );
-    const a = geo.attributes.position;
-    for (let i = 0; i < (geo.index?.count ?? a.count); i++) {
-      v.fromBufferAttribute(a, geo.index ? geo.index.getX(i) : i).applyMatrix4(
-        mat,
-      );
-      attrs.pos.push(v.x, v.y, v.z);
-      attrs.rgb.push(col.r, col.g, col.b);
-    }
-  }
-  function spike(j, c, x, y, z, w, h, rz = 0, rx = 0) {
-    part(j, tip, c, x, y, z, w, h, w, rx, rz);
-  }
-  function ember(j, c, x, y, z, w, h, d, rz = 0) {
-    part(j, rock, c, x, y, z, w, h, d, 0, rz, 0, true);
-  }
+  const { root, joint, part, spike, ember, finish } = sculpt();
   const imp = kind === 1,
     ash = kind === 2,
     king = kind === 3;
@@ -538,37 +491,242 @@ function template(kind) {
     }
     if (king) part(body, rock, 0xa01122, 0, 0.28, 0.37, 0.43, 0.45, 0.15);
   }
-  const joints = [];
-  root.traverse((j) => joints.push(j));
-  for (const j of joints)
-    for (const key of ["skin", "fire"]) {
-      const data = j.userData[key];
-      if (!data) continue;
-      const geo = new T.BufferGeometry();
-      geo.setAttribute("position", new T.Float32BufferAttribute(data.pos, 3));
-      geo.setAttribute("color", new T.Float32BufferAttribute(data.rgb, 3));
-      geo.computeVertexNormals();
-      j.add(
-        new T.Mesh(
-          geo,
-          key === "fire"
-            ? new T.MeshBasicMaterial({ vertexColors: true })
-            : new T.MeshLambertMaterial({
-                vertexColors: true,
-                flatShading: true,
-              }),
-        ),
+  // The different orders bear parts of the same bellmaker's seal.
+  if (imp) {
+    for (const s of [-1, 1]) {
+      const frill = joint(head, "frill" + s, s * 0.275, 0.14, 0.01);
+      for (let i = 0; i < 4; i++) {
+        const a = 0.44 + i * 0.48;
+        part(
+          frill,
+          rock,
+          i % 2 ? 0x61874c : 0x92ab53,
+          s * Math.sin(a) * 0.28,
+          Math.cos(a) * 0.32,
+          -0.12,
+          0.17,
+          0.82 - i * 0.077,
+          0.16,
+          -0.39,
+          -s * a,
+        );
+        ember(
+          frill,
+          0xffc239,
+          s * Math.sin(a) * 0.48,
+          Math.cos(a) * 0.52,
+          -0.195,
+          0.058,
+          0.069,
+          0.05,
+        );
+      }
+      part(
+        head,
+        rock,
+        0x2b3b25,
+        s * 0.178,
+        0.154,
+        0.393,
+        0.33,
+        0.083,
+        0.153,
+        0,
+        s * 0.29,
       );
-      delete j.userData[key];
+      part(head, rock, dark, s * 0.084, -0.094, 0.624, 0.073, 0.063, 0.05);
+      for (let i = 0; i < 3; i++)
+        spike(
+          head,
+          0xf7daaa,
+          s * (0.05 + i * 0.046),
+          -0.218,
+          0.55 - i * 0.012,
+          0.047,
+          0.117,
+          pi,
+        );
     }
-  return root;
+  } else if (ash) {
+    const breath = joint(body, "breath", 0, 0.16, 0.817);
+    ember(breath, 0xffda58, 0, 0, 0, 0.185, 0.33, 0.085);
+    for (const s of [-1, 1]) {
+      const chain = joint(body, "chain" + s, s * 0.74, 0.37, 0.46);
+      for (let i = 0; i < 5; i++)
+        part(
+          chain,
+          belt,
+          i % 2 ? iron : 0x99715c,
+          0,
+          -0.165 * i,
+          0,
+          0.125,
+          0.178,
+          0.106,
+          0.11,
+          0,
+          i * 0.57,
+        );
+      part(chain, rock, iron, 0, -0.91, 0, 0.27, 0.45, 0.31);
+      ember(chain, 0xff6626, 0, -0.91, 0.115, 0.05, 0.17, 0.035);
+      part(
+        head,
+        rock,
+        0x251f29,
+        s * 0.22,
+        0.124,
+        0.344,
+        0.41,
+        0.104,
+        0.235,
+        0,
+        s * 0.26,
+      );
+      for (let i = 0; i < 3; i++)
+        spike(
+          head,
+          0x53343a,
+          s * (0.34 - i * 0.126),
+          0.289,
+          0.036,
+          0.19,
+          0.41 + i * 0.119,
+          -s * (0.61 - i * 0.21),
+          -0.16,
+        );
+    }
+  } else if (king) {
+    const dial = joint(head, "dial", 0, 0.23, -0.42);
+    part(dial, ring, 0x9b6b37, 0, 0, 0, 1.17, 1.17, 1.17);
+    for (let i = 0; i < 12; i++) {
+      const a = (pi * i) / 6;
+      ember(
+        dial,
+        i % 3 ? 0xff761e : 0xffedb0,
+        Math.sin(a) * 1.17,
+        Math.cos(a) * 1.17,
+        0,
+        0.103,
+        0.24,
+        0.08,
+        -a,
+      );
+    }
+    for (const s of [-1, 1]) {
+      const arm = body.getObjectByName("arm" + s);
+      for (let i = 0; i < 3; i++) {
+        part(
+          arm,
+          rock,
+          i === 1 ? 0x922831 : 0xc58f42,
+          s * (0.03 + i * 0.09),
+          0.168 - i * 0.108,
+          0.132,
+          0.82,
+          0.336,
+          0.65,
+          0,
+          -s * 0.18,
+        );
+        spike(
+          arm,
+          gold,
+          s * (0.12 + i * 0.136),
+          0.301 - i * 0.089,
+          0,
+          0.126,
+          0.495,
+          -s * (0.16 + i * 0.41),
+        );
+      }
+    }
+  } else {
+    const mantle = joint(body, "mantle", 0, 0.39, 0.085);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        part(
+          mantle,
+          rock,
+          i % 2 ? 0x341f42 : 0x613e66,
+          s * (0.33 + 0.12 * i),
+          0.066 - i * 0.028,
+          0.117,
+          0.385,
+          0.62,
+          0.293,
+          0,
+          -s * (0.69 + i * 0.18),
+        );
+        part(
+          mantle,
+          block,
+          0x9b7146,
+          s * (0.31 + i * 0.105),
+          -0.044 - 0.054 * i,
+          0.227,
+          0.163,
+          0.029,
+          0.094,
+          0,
+          -s * 0.45,
+        );
+      }
+      part(
+        head,
+        rock,
+        0x371629,
+        s * 0.128,
+        0.061,
+        0.505,
+        0.242,
+        0.168,
+        0.06,
+        0,
+        s * 0.27,
+      );
+      for (let i = 0; i < 3; i++)
+        part(
+          head,
+          block,
+          bone,
+          s * (0.031 + i * 0.054),
+          -0.22 + 0.023 * i,
+          0.466,
+          0.039,
+          0.102,
+          0.058,
+          0,
+          s * 0.081,
+        );
+      const chain = joint(mantle, "chain" + s, s * 0.68, -0.09, 0.22);
+      for (let i = 0; i < 4; i++)
+        part(chain, belt, 0xb5915e, 0, -i * 0.082, 0, 0.046, 0.086, 0.046);
+      part(chain, tip, gold, 0, -0.375, 0, 0.134, 0.16, 0.138);
+      ember(chain, 0xff643c, 0, -0.47, 0, 0.05, 0.08, 0.05);
+    }
+  }
+
+  return finish();
 }
+// Materials are shared by all instances. Never tint every enemy when one is hit.
+const bright = new WeakMap();
 export function rig(e) {
   if (!assets.has(e.type)) assets.set(e.type, template(e.type));
   const root = assets.get(e.type).clone();
   const joints = {};
   root.traverse((o) => {
     if (o.name) joints[o.name] = o;
+  });
+  e.surfaces = [];
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material.isMeshLambertMaterial) return;
+    const normal = o.material;
+    if (!bright.has(normal)) {
+      const m = normal.clone();
+      m.emissive.setHex(0x93543a);
+      bright.set(normal, m);
+    }
+    e.surfaces.push([o, normal, bright.get(normal)]);
   });
   e.joints = joints;
   e.mesh = root;
@@ -580,10 +738,16 @@ export function pose(e, p, t) {
     g = e.mesh,
     phase = e.stride || 0,
     walk = e.walk || 0;
+  const lit = !p.reduced && e.flash > 0.101;
+  if (lit !== e.lit) {
+    e.lit = lit;
+    for (const [o, normal, bright] of e.surfaces)
+      o.material = lit ? bright : normal;
+  }
   const idle = Math.sin(t * 2.8 + e.z * 0.3),
     wind = e.wind || 0,
     hit = Math.sin(((e.strike || 0) / 0.32) * pi),
-    hurt = Math.max(e.flash || 0, 0) * 5;
+    hurt = Math.max(e.flash || 0, 0) * (e.reaction?.brace ? 1.35 : 4.35);
   g.position.set(e.x, -1.27 * ((e.arrival || 0) / 0.44) ** 2, e.z);
   g.rotation.y = e.facing ?? Math.atan2(p.x - e.x, p.z - e.z);
   const d = Math.hypot(e.x - p.x, e.z - p.z);
@@ -609,6 +773,18 @@ export function pose(e, p, t) {
   if (k === 2) j.body.rotation.x += 0.46 * hit;
   j.head.rotation.y = -j.body.rotation.y + idle * 0.06;
   j.head.rotation.x = wind * 0.105 + hit * 0.218;
+  if (j.mantle) j.mantle.rotation.z = 0.08 * idle + 0.18 * wind;
+  if (j.dial) j.dial.rotation.z = t * 0.33 + wind * 1.26;
+  if (j.breath) j.breath.scale.setScalar(1 + idle * 0.12 + wind * 0.4);
+  for (const s of [-1, 1]) {
+    const frill = j["frill" + s];
+    if (frill)
+      frill.rotation.z = s * (0.16 * idle - 0.36 * wind + 0.34 * (e.arc || 0));
+    const chain = j["chain" + s];
+    if (chain)
+      chain.rotation.z =
+        s * (0.12 + 0.18 * walk * Math.sin(phase) + 0.07 * idle + 0.3 * wind);
+  }
   if (j.tail) {
     j.tail.rotation.y = Math.sin(t * 6) * 0.51;
     j.tail.rotation.x = wind * 0.75 - (e.arc || 0) * 0.36;
@@ -643,4 +819,5 @@ export function pose(e, p, t) {
         s * (0.03 + 0.15 * wind + 0.11 * Math.sin(t * 2.7 + s));
     }
   }
+  react(e, p);
 }

@@ -1,3 +1,5 @@
+import { contact, fall, fadeCombat, landing } from "./impact.js";
+import { contactSound } from "./soundscape.js";
 import {
   physical,
   trigger,
@@ -51,6 +53,16 @@ let count=0
 canvas.requestPointerLock=()=>{count++;document.pointerLockElement=canvas;document.onpointerlockchange()}
 start()
 assert.equal(mode,'play');assert(locked());assert.equal(count,1)
+const bag=f.relics.find(o=>o.id==="pack")
+assert(bag&&!landmark())
+Object.assign(p,{x:bag.x,z:bag.z+1.8,yaw:Math.PI})
+assert(!landmark())
+p.yaw=0;p.combat=1;assert(!landmark());p.combat=0
+assert.equal(landmark(),bag)
+interact()
+assert.equal(mode,"journal");assert(!locked());assert(elements.panel.innerHTML.includes('Blue wool')||elements.panel.innerHTML.includes('blue wool'))
+resume();assert(locked());assert.equal(mode,"play")
+Object.assign(p,f.spawn)
 const statue=f.statues[0]
 assert(statue)
 const initAngle=statue.yaw
@@ -192,8 +204,48 @@ for(let wave=0;wave<3;wave++){
  assert.equal(!!p.lock,wave<2)
 }
 assert(!p.lock)
+assert.equal(p.fallen.length,2)
+assert(!target())
+assert.equal(p.kills,6)
+assert.equal(p.shade,50)
+assert.equal(p.lastStrike.gain,6)
+const defeated=p.fallen.at(-1)
+attack(defeated)
+assert.equal(p.kills,6)
 hurt(200,'test');assert.equal(mode,'dead')
 actions[0][1]();assert.equal(f.n,1)
+assert.equal(p.fallen.length+p.contacts.length,0)
+function specimen(type,z=2.47){
+ const o={type,x:p.x,z:p.z-z}
+ initEnemy(o);f.enemies=[o];o.casting=true;o.wind=.6;o.aim=0;return o
+}
+let dummy=specimen(0)
+assert.equal(target(),dummy)
+attack(dummy);hud()
+assert.equal(p.cool,.42);assert.equal(dummy.hp,dummy.max-21)
+assert(!dummy.casting&&p.lastStrike.cancel&&!p.lastStrike.brace)
+assert(elements.hitText.innerHTML.includes("Interrupted"))
+attack(dummy)
+assert(p.lethal&&!p.lastStrike.gain&&p.kills===1)
+assert(!target())
+p.shinki=true;p.raw=148;p.blade=true
+dummy=specimen(2)
+attack(dummy);hud()
+assert.equal(dummy.hp,dummy.max-32)
+assert(p.lastStrike.brace&&dummy.casting&&dummy.wind===.6)
+assert(elements.hitText.innerHTML.includes("Braced"))
+attack(dummy)
+assert.equal(p.raw,150);assert.equal(p.lastStrike.gain,2)
+assert(elements.alert.innerHTML.includes("+2 corrupted"))
+p.gun=true;dummy=specimen(1,3.81)
+attack(target());hud()
+assert.equal(p.cool,.56);assert(p.lethal);assert(p.lastStrike.gun)
+assert.equal(p.lastStrike.gain,0);assert.equal(p.raw,150)
+assert(elements.alert.innerHTML.includes("Vessel full"))
+for(let i=0;i<50;i++)tick(.03)
+assert.equal(p.fallen.length+p.contacts.length,0)
+assert(!p.impact&&!p.swing)
+console.log("Actual hit outcomes, partial harvest, full vessel, immediate seal release and duplicate loot prevention passed")
 enter(7)
 assert.equal(mode,"play");assert(!p.gifts.has(7))
 const bellfall=f
@@ -216,6 +268,16 @@ for(const next of path.slice(1)){
  assert(dist(p,next)<.01, "Blocked on village route "+JSON.stringify(next))
 }
 interact();assert.equal(f.n,8)
+let text=""
+menu=(m,n,b,a)=>{mode=m;text=b;actions=a}
+for(const [n,word] of [[8,"thirteenth statue"],[2,"fingerprints"],[3,"thirteen notes"]]){
+ enter(n)
+ const bag=f.relics.find(o=>o.id==="pack")
+ Object.assign(p,{x:bag.x,z:bag.z+1.5,yaw:0,combat:0})
+ interact();assert.equal(mode,'journal');assert(text.includes(word));actions[0][1]()
+}
+p.letter=false;enter(8);inspect(f.relics[0]);assert(text.includes("Blue wool"));assert(!text.includes("thirteenth statue"));actions[0][1]()
+console.log("Interaction direction, combat gating, journal mouse release and both journal endings passed")
 for(const type of [0,3]){
  for(const avoid of ["stay","run","jump","over"]){
   const t={x:0,z:0,type}
@@ -235,6 +297,11 @@ for(const type of [0,3]){
 console.log("Ruined shrine, village investigation, exit route, pressure plates and delayed damage passed")
 `,
   {
+    contact,
+    fall,
+    fadeCombat,
+    contactSound,
+    landing,
     beginSeal,
     advanceSeal,
     confine,

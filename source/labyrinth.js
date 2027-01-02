@@ -355,6 +355,14 @@ export function generate(seed, n) {
         },
       ]
     : [];
+  if ([1, 2, 3, 8].includes(n))
+    relics.push({
+      id: "pack",
+      x: spawn.x - 1.82,
+      z: spawn.z - 4.41,
+      range: 2.45,
+      label: "Read the bellmaker’s journal",
+    });
   return {
     village,
     houses,
