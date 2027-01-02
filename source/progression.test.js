@@ -69,7 +69,9 @@ let count=0
 canvas.requestPointerLock=()=>{count++;document.pointerLockElement=canvas;document.onpointerlockchange()}
 settings()
 elements.seed.oninput({target:{value:"00000345"}})
-start()
+home();elements.play.onclick();assert.equal(mode,"intro");assert(!locked())
+window.onkeydown({code:"Escape"});assert.equal(mode,"home")
+elements.play.onclick();elements.awaken.onclick();assert(elements.opening.hidden)
 assert.equal(p.seed,345);assert.equal(mapCode(),"00000345")
 assert.equal(mode,'play');assert(locked());assert.equal(count,1)
 const bag=f.relics.find(o=>o.id==="pack")
@@ -356,33 +358,38 @@ assert.equal(f.age,0);assert.equal(f.enemies.length,0)
 const hist=[0,0,0,0,0]
 for(let i=0;i<10000;i++)hist[purifyYield(i/10000)-6]++
 assert.equal(hist.join(), "4500,3000,1600,700,200")
-const recordBefore=best
-start(19);assert.equal(best,recordBefore);assert(p.gun&&p.blade&&p.pistol)
-const seedBefore=p.seed;const original=f.enemies.map(e=>e.max).join()
-window.onkeydown({code:"KeyR"});assert.equal(p.seed,seedBefore);assert.equal(f.enemies.map(e=>e.max).join(),original)
-assert.equal(f.n,19);assert.equal(best,recordBefore)
-start(5);assert.equal(nearby().kind,"shrine");assert.equal(mode,"shrine");assert(!locked())
+start();p.shinki=true;p.gifts.add(5);enter(5);p.raw=150;visit("shrine")
+assert.equal(mode,"shrine");assert(!locked())
 let rolls=0;p.purifyRoll=()=>{rolls++;return rolls===1?0:.999}
 shopAction("Purify")[1]();assert.equal(p.raw,140);assert.equal(p.pure,6)
 p.pure=43;shrine();assert(text.includes("Only 7"));shopAction("Purify")[1]()
 assert.equal(p.pure,50);assert.equal(p.raw,130);assert(text.includes("3 overflow"))
 assert(!shopAction("Purify")[1]);assert.equal(rolls,2)
-resume();start(1);assert.equal(f.traps.length,2);assert.equal(f.enemies.length,0)
+// Simulated encounters are test fixtures only.
+function fixture(n=1){
+ start();if(n>1)enter(n)
+ f.enemies=[];f.solid=()=>false;f.visible=()=>true
+ f.stations=[];f.statues=[];f.relics=[]
+ f.traps=n===1?[{...f.spawn,z:p.z-8,type:0},{...f.spawn,z:p.z-20,type:3}]:[]
+ if(n>1){const shooter={x:p.x,z:p.z-9,type:n-1,ranged:true};initEnemy(shooter);f.enemies.push(shooter)}
+ hud()
+}
+resume();fixture();
 assert(!elements.prompt.innerHTML.includes("Spike plate"));eye();hud();assert(elements.prompt.innerHTML.includes("Spike plate"))
 p.eye=0;const beforeTrap=elements.alert.innerHTML;trip(f.traps[0]);hud();assert.equal(elements.alert.innerHTML,beforeTrap)
 for(const fps of [30,60,144]){
- start(1);keys.KeyW=true
+ fixture();keys.KeyW=true
  for(let k=0;k<6*fps;k++)tick(1/fps)
  assert.equal(p.hp,71);assert(f.traps.every(t=>t.used))
- start(1);keys.KeyW=true
+ fixture();keys.KeyW=true
  for(let k=0;k<6*fps;k++){
    if(f.traps.some(t=>t.clock!=null&&t.clock>=.045&&t.clock<.11)&&!p.y)jump()
    tick(1/fps)
  }
  assert.equal(p.hp,100)
 }
-for(const n of [2,3]){start(n);assert.equal(f.enemies.length,1);assert(f.visible(f.enemies[0],p));assert(f.enemies[0].ranged);for(let k=0;k<135;k++)tick(1/60);assert(p.hp<100)}
-start(11)
+for(const n of [2,3]){fixture(n);assert.equal(f.enemies.length,1);assert(f.visible(f.enemies[0],p));assert(f.enemies[0].ranged);for(let k=0;k<135;k++)tick(1/60);assert(p.hp<100)}
+start();enter(11);p.shinki=true;p.gun=true;p.pistol=true;p.blade=true;
 function slayNative(reinforcement=false){const e=specimen(1);e.reinforcement=reinforcement;while(e.hp>0)attack(e);tick(.01)}
 slayNative();slayNative();assert.equal(f.pressure,0);slayNative();assert.equal(f.pressure,1)
 slayNative(true);assert.equal(p.hunt,3);assert(f.age<46)
@@ -390,7 +397,17 @@ enter(12);assert.equal(f.pressure,1);assert.equal(f.age,45)
 for(let i=0;i<5;i++)slayNative()
 enter(13);assert.equal(f.pressure,2);assert.equal(f.age,90)
 enter(15);assert.equal(p.hunt,0);resume();enter(16);assert.equal(f.age,0)
-console.log("Weighted yields, overflow, practice, Egen, ranged drills and hunting pressure passed")
+assert.equal(p.sanctuaries.size,1);assert(p.harvested>0)
+death("test");assert(text.includes("Essence harvested"));actions[0][1]()
+assert.equal(p.harvested,0);assert.equal(p.sanctuaries.size,0);assert.equal(f.n,1)
+const originalPlayer=p;window.onkeydown({code:"KeyR"});assert.equal(p,originalPlayer)
+pause();canvas.requestPointerLock=()=>{throw Error("unsupported")};resume()
+assert.equal(mode,"unlocked");shopAction("Play with keyboard")[1]();assert.equal(mode,"play")
+assert(!locked());keys.ArrowRight=true;const az=p.yaw;tick(.05);assert(p.yaw>az)
+keys.ArrowRight=false;const stopped=p.yaw;tick(.05);assert.equal(p.yaw,stopped)
+window.onkeydown({code:"Escape"});assert.equal(mode,"pause")
+canvas.requestPointerLock=ask;shopAction("Switch to mouse")[1]();assert(locked());assert(!keyboard)
+console.log("Opening, death summary, keyboard fallback, shrine yields, overflow, Egen and hunting pressure passed")
 console.log("Roaming monk, separate purification and arms, prices, unlocks, critical kills and transition cleanup passed")
 `,
   {

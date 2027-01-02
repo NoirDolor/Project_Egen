@@ -1,16 +1,16 @@
 # EGEN — The Labyrinth Within
 
-Desktop playtest 0.11 • Blood in the Water. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
+Competition release 1.0. Desktop browser with keyboard and mouse. Follow the double gold chevron and press E to descend. Every fifth floor is a safe haven. Death ends the expedition. The local depth record and settings persist if storage is available.
 
 ## Play offline
 
 Open EGEN.html in a desktop browser and click Begin Descent. Grant mouse capture if prompted. Opening the file directly in Brave worked for the prior control build. Some embedded previews block mouse capture.
 
-## Quick Trials
+## First descent
 
-Choose Quick Trials for a repeatable practice run. The first three trials isolate the spike plate and tripwire, a Thornspitter and a Kilncaller. Floor 5 opens the shrine with 150 corrupted essence. Floors 11 and 19 give you Shinki, a tempered sword and a revolver. Press 1 or 2 to compare the weapons. Normal monster stats and hazards apply on those deeper floors.
+Begin Descent opens a short introduction on your first run of the session. Click Open your eye or press Enter to play immediately. Esc returns to the title. How to play covers the first run. First-time hints can be toggled in Settings. The run ends on death or when you end the expedition through Pause. The result shows your deepest floor, best, time, actual essence collected, kills, distinct sanctuaries visited, sight uses and seed. Descend Again starts on floor 1 and skips the introduction.
 
-Press R during play to retry the same seed, or choose another trial from the pause or death menu. Trials leave your personal depth record untouched. Begin Descent always starts a new expedition on floor 1.
+If your browser refuses mouse capture, select Play with keyboard. Use arrow keys to look, WASD to move, F to attack, Space to jump and X to dodge. Esc pauses. Switch to mouse in the pause menu to try capture again.
 
 ## Stillwater Grove
 
@@ -97,7 +97,7 @@ Open the localhost address printed by Vite. Run `npm.cmd run portable` to create
 
 ## Controls
 - WASD to move, mouse to look, Shift to run, Space to jump.
-- The browser must grant pointer lock. Start with Begin Descent. Move the mouse to look. Esc releases the mouse and pauses. Click the backdrop or Resume to recapture. The game waits for actual pointer lock. On a restricted preview, open the game directly or extract EGEN.html and open it in a desktop browser. V toggles the visible weapon.
+- Mouse look requires pointer lock. Start with Begin Descent. Move the mouse to look. Esc releases the mouse and pauses. Click the backdrop or Resume to recapture. The game waits for actual pointer lock. On a restricted preview, open the game directly or extract EGEN.html and open it in a desktop browser. V toggles the visible weapon.
 - Hold left click or F to auto-target in front of you. Right click dodges. Keys 1 and 2 equip the sword and revolver.
 - Q reveals a route and hazards, slowing the world for five seconds. The gold path can cross a trap. Sidestep or jump over the red marks.
 - E to descend or use sanctuary services away from the exit. Tab opens the pack. Esc pauses.
@@ -117,6 +117,6 @@ The simulation tests stub rendering or DOM interactions. They do not measure GPU
 
 ## Future playtests
 
-- Revisit both open-field and labyrinth dimensions after testing the new combat pacing. Keep their v0.9 dimensions for this playtest.
+- Revisit both open-field and labyrinth dimensions after testing the new combat pacing. Keep their v0.9 dimensions for this release.
 - Refine death animation weight and timing without delaying loot or cage release.
 - Compare weapon affordability with purification, healing and the cost of forging Hōhin.

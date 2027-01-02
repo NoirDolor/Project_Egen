@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Descend an endless living labyrinth. Spend your vitality to see hidden traps and find the way down. A first-person survival game for desktop."
+    />
     <title>EGEN — The Labyrinth Within</title>
   </head>
   <body>
@@ -37,6 +41,7 @@
     </svg>
     <canvas tabindex="-1" id="world"></canvas>
     <div id="hud" hidden>
+      <div id="echo"></div>
       <div id="injury"></div>
       <div id="incoming"></div>
       <div id="threat"></div>
@@ -65,19 +70,19 @@
         <h1>EGEN</h1>
         <h2>The Labyrinth Within</h2>
         <div class="rule">◆</div>
+        <div class="motto">
+          Descend as far as you can.<br />How much life will you trade for
+          sight?
+        </div>
         <nav>
           <button class="primary" id="play">
             <svg><use href="#down" /></svg>Begin Descent
           </button>
-          <button id="practice">
+          <button id="learn">
             <svg viewBox="0 0 24 24">
-              <path
-                d="M4 5 12 12 4 19ZM13 5 21 12 13 19Z"
-                stroke="currentColor"
-                fill="none"
-                stroke-width="1.4"
-              /></svg
-            >Quick Trials
+              <circle cx="12" cy="12" r="9" />
+              <path d="m16 7-2.5 6.5L7 17l3.5-7Z" /></svg
+            >How to play
           </button>
           <button id="guide">
             <svg><use href="#book" /></svg>Field Guide
@@ -85,11 +90,17 @@
           <button id="settings">
             <svg><use href="#gear" /></svg>Settings
           </button>
+          <button id="credits">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 20h16M6 17l1-5 10-10 4 4-10 10-5 1Zm8-12 4 4" /></svg
+            >Credits
+          </button>
         </nav>
       </main>
       <footer>
         <svg><use href="#down" /></svg> Deepest floor <b id="record">—</b>
       </footer>
+      <div id="device">Desktop browser · Keyboard &amp; mouse</div>
     </div>
     <aside id="tools">
       <button id="audio" aria-label="Toggle sound" title="Toggle sound">
@@ -104,7 +115,28 @@
         </svg>
       </button>
     </aside>
-    <div id="modal" hidden><section id="panel"></section></div>
+    <div id="opening" hidden>
+      <div class="prologue">
+        <svg viewBox="0 0 100 66"><use href="#eye" /></svg>
+        <p>You wake in a place you cannot remember entering.</p>
+        <p>Something far below is calling you home.</p>
+        <p>
+          Your eye can see the way.<br />Each glimpse takes a little of your
+          life.
+        </p>
+        <h3>Descend as far as you can.</h3>
+        <button class="primary" id="awaken">Open your eye</button>
+        <small>Enter to skip &amp; play　·　Esc to return</small>
+      </div>
+    </div>
+    <div id="modal" hidden>
+      <section
+        id="panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Game menu"
+      ></section>
+    </div>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

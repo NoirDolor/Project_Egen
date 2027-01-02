@@ -865,3 +865,235 @@ input {
   color: #8bf4d3;
   font-size: 21px;
 }
+/* The title and the prologue use the same brass and ink palette as the HUD. */
+main {
+  width: min(42vw, 63vh, 630px);
+  top: 47%;
+}
+.rule {
+  margin: 3cqw 0 2cqw;
+}
+.motto {
+  font-size: clamp(17px, 3.95cqw, 24px);
+  line-height: 1.2;
+  color: #fff2d8;
+  font-style: italic;
+  margin: 0 0 4.3cqw;
+  text-shadow: 0 2px 6px #000;
+}
+nav {
+  gap: 0.65cqw;
+}
+nav button {
+  height: 8.7cqw;
+}
+#device {
+  position: absolute;
+  right: 4%;
+  bottom: 5%;
+  letter-spacing: 0.065em;
+  color: #edd6aa;
+  font:
+    13px "IBM Plex Mono",
+    monospace;
+  text-shadow: 0 1px 6px black;
+}
+#opening {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: radial-gradient(
+    ellipse at 50% 21%,
+    #241e21 0%,
+    #090910 46%,
+    #020308 84%
+  );
+  text-align: center;
+}
+.prologue {
+  width: min(94vw, 760px);
+  padding: 26px 6px;
+}
+.prologue svg {
+  width: clamp(105px, 19vh, 190px);
+  height: auto;
+  stroke-width: 1.15;
+  color: var(--gold);
+  filter: drop-shadow(0 0 25px #da986987);
+  animation: unseal 1.15s ease-out both;
+}
+.prologue p {
+  font-size: clamp(19px, 3.3vh, 31px);
+  font-style: italic;
+  margin: 2.4vh auto;
+  animation: ink 1.15s both;
+}
+.prologue p:nth-of-type(2) {
+  animation-delay: 1.15s;
+}
+.prologue p:nth-of-type(3) {
+  animation-delay: 2.3s;
+}
+.prologue h3 {
+  font-size: clamp(18px, 3.1vh, 28px);
+  margin: 4.6vh auto 3vh;
+  animation: ink 1s 3.65s both;
+}
+.prologue button {
+  margin: 0 auto 16px;
+  min-width: 244px;
+}
+.prologue small {
+  font-size: 12px;
+}
+@keyframes unseal {
+  0% {
+    transform: scaleY(0.06);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@keyframes ink {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+#echo {
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 47%,
+    #b6533880 104%
+  );
+}
+.chapter {
+  text-align: left;
+  font-size: 18px;
+}
+.chapter em,
+summary {
+  color: var(--gold);
+  letter-spacing: 0.09em;
+  font: 500 15px var(--serif);
+}
+.chapter p {
+  margin: 5px 0 14px;
+}
+details {
+  margin: 1rem 0;
+}
+summary {
+  cursor: pointer;
+}
+pre {
+  user-select: text;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.45 "IBM Plex Mono",
+    monospace;
+  color: #e7d4b3;
+}
+.depthScore {
+  display: grid;
+  place-items: center;
+  border-top: 1px solid var(--line);
+  padding: 10px;
+  background: radial-gradient(ellipse, #9e583624, transparent 72%);
+}
+.depthScore strong {
+  font: 500 clamp(36px, 6.5vh, 64px)/1.1 var(--serif);
+  color: #ffe7b5;
+}
+@media (max-height: 760px) {
+  section {
+    font-size: 18px;
+    padding-block: 15px;
+  }
+  section button {
+    padding: 9px;
+    font-size: 14px;
+  }
+  section svg {
+    height: 28px;
+  }
+  section h3 {
+    margin: 3px auto 8px;
+  }
+  .line,
+  label {
+    padding: 5px 0;
+  }
+  nav button {
+    min-height: 32px;
+  }
+  nav .primary {
+    min-height: 42px;
+  }
+  footer,
+  #device {
+    bottom: 3%;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  main {
+    width: min(85vw, 62vh);
+    left: 50%;
+    top: 48%;
+  }
+  footer,
+  #device {
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    width: 100%;
+    text-align: center;
+  }
+  footer {
+    bottom: 6%;
+  }
+  #device {
+    bottom: 2%;
+    font-size: 11px;
+  }
+}
+@media (max-height: 545px) {
+  #home {
+    overflow-y: auto;
+  }
+  main {
+    position: relative;
+    top: auto;
+    margin: 15px 0 20px;
+    transform: translateX(-50%);
+    width: min(60vw, 305px);
+  }
+  #device,
+  footer {
+    position: relative;
+    left: 0;
+    right: auto;
+    transform: none;
+    text-align: center;
+    margin-bottom: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prologue *,
+  .prologue p,
+  #dust b {
+    animation: none !important;
+  }
+}

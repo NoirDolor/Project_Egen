@@ -12,7 +12,7 @@ export function random(seed) {
   return () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
-export function generate(seed, n, corridor = false) {
+export function generate(seed, n) {
   const r = random(seed + n * 92117),
     pick = (a) => a[Math.floor(r() * a.length)];
   const village = n === 7,
@@ -125,12 +125,6 @@ export function generate(seed, n, corridor = false) {
     clear(3, 9);
     clear(4, 9);
     grid[6][6] = 0; // broken shrine, so Egen routes around its foundation
-  }
-  if (corridor && n === 1) {
-    for (let j = 1; j < size - 1; j++) {
-      grid[j].fill(0);
-      grid[j][mid] = 1;
-    }
   }
   const all = grid.flatMap((row, z) =>
     row.flatMap((v, x) => (v ? [[x, z]] : [])),

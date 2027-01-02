@@ -1,3 +1,4 @@
+import licenses from "./public/credits.txt?raw";
 import { contact, fall, fadeCombat, landing } from "./impact.js";
 import { contactSound } from "./soundscape.js";
 import {
@@ -52,6 +53,7 @@ const set = (k, v) => {
 let chosenSeed = "";
 const mapCode = () => String(p.seed).padStart(8, "0");
 let best = get("depth"),
+  hints = get("hints", 1),
   sensitivity = get("look", 22),
   sound = get("sound", 1),
   quietEffects = get("quietEffects", 0),
@@ -160,6 +162,7 @@ function menu(state, name, body, actions) {
   mode = state;
   ambience();
   releaseMouse();
+  $("home").inert = true;
   show("modal", true);
   show("tools", false);
   html(
@@ -180,12 +183,16 @@ function menu(state, name, body, actions) {
     };
     $("panel").append(b);
   }
+  $("panel").setAttribute("tabindex", "-1");
+  $("panel").focus?.({ preventScroll: true });
   $("panel").scrollTop = 0;
 }
 function home() {
   mode = "home";
+  show("opening", false);
   show("hud", false);
   releaseMouse();
+  $("home").inert = false;
   show("home", true);
   show("tools", true);
   show("modal", false);
@@ -222,25 +229,52 @@ function bestiary() {
     [["Field guide", guide, true]],
   );
 }
+const backMenu = () => (p && $("home").hidden ? pause() : home());
+function howTo() {
+  menu(
+    "learn",
+    "How to play",
+    "<p>Go as deep as you can in one life. Find the <em>gold double chevron</em> and press E beside it. Reach floor 5 for your first sanctuary. Death ends the run.</p>" +
+      rows([
+        ["Move · Look", keyboard ? "WASD · Arrows" : "WASD · Mouse"],
+        [
+          "Sprint · Jump · Dodge",
+          keyboard ? "Shift · Space · X" : "Shift · Space · Right click",
+        ],
+        ["Auto-aim attack", keyboard ? "Hold F" : "Hold left click or F"],
+        ["Sight · Interact", "Q · E"],
+        ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
+      ]) +
+      "<p>Press <em>Q</em> for a gold path and red traps. Each use costs 8 maximum HP unless you have enough pure essence. The gold path can cross traps.</p><p>Slip past enemies or fight. Each native kill brings the next pulse 15 seconds closer. A pulse strengthens the floor.</p><small>Desktop browser · Keyboard and mouse<br>Allow mouse capture. Esc releases it.</small>",
+    [["Return", backMenu, true]],
+  );
+}
 function guide() {
   menu(
     "guide",
-    "Field Guide",
-    "<p>Descend as far as you can. Find the golden double chevron and press E. Death ends your run.</p>" +
-      rows([
-        ["Move · Sprint · Jump", "WASD · Shift · Space"],
-        ["Look · Release · Recapture", "Mouse · Esc · Click"],
-        ["Attack · Dodge", "Left click / F · Right click"],
-        ["Open the Eye · Interact", "Q · E"],
-        ["Weapon · Pack · Pause", "1 / 2 · Tab · Esc"],
-      ]) +
-      "<p>Hold attack to strike a creature in front of you, or slip past. Amber marks warn of attacks. Interrupted means your hit stopped the attack. Braced means the enemy can finish its attack. Watch the seams between stones and the wire across narrow passages. Jump to avoid both. Arrays in open rooms are invisible until triggered or revealed. Slay every summoned shade to break the cage. Q reveals a gold trail and red traps for five seconds. Each use costs 10 pure essence or 8 maximum HP.</p><p>Search a side path on floor 2. Q shows the direction of Shinki. Press E at its chest. Every fifth floor offers a blessing, trade and purification. Hunt a guardian on floor 4 to learn the Hōhin recipe.</p><p>A pulse strengthens the floor and calls reinforcements every 45 seconds, up to four times. Killing a native creature advances the clock by 15 seconds. Up to six kills count toward the starting pressure on each new floor until you reach a sanctuary. Sealed arrays pause the clock. Tab shows your progress.</p><p>Critical hits deal double damage. Only a critical can kill a healthy enemy in one strike. A guard mark means its first hit was capped. Compare weapons at the red stall. The jade shrine yields 6–10 pure for 10 corrupted. Six is most likely.</p><small>Blood in the Water · 0.11 · Desktop</small>",
+    "Field guide",
+    '<div class="chapter"><em>The eye</em><p>Q reveals the descent for five seconds and slows the world. Look for seams and low wires. Jump before you touch them. Inside a Slaughter array, kill every shade to escape.</p>' +
+      "<em>The vessel</em><p>From floor 2, open your eye and follow the Shinki bearing to a chest. Press E to take it. It holds two charges. Sight spends 10 pure essence when available, otherwise 8 maximum HP.</p>" +
+      "<em>The hunt</em><p>Enemies drop corrupted essence once you carry Shinki. A pulse comes every 45 seconds, up to four per floor. Each native kill advances it by 15 seconds. Up to six kills count toward pressure on the next floors. Sanctuaries clear the hunt.</p>" +
+      "<em>Stillwater Grove</em><p>Every fifth floor offers a permanent blessing for this run. Trade corrupted essence at the red stall or offer 10 at the jade shrine for 6–10 pure. Spend pure to reclaim lost maximum health. Seek the wandering monk and use the violet gate to revisit sanctuaries.</p>" +
+      "<em>Beyond the grove</em><p>Keepers on floors ending in 4 or 9 guard a vessel recipe. Summoned shades and enemies on cleared floors yield shade for crafting. Amber marks warn of attacks. A braced enemy keeps swinging. Only a critical hit can kill a healthy enemy in one blow.</p></div>",
     [
-      ["Denizens of the labyrinth", bestiary],
-      ["Return", p && $("home").hidden ? pause : home, true],
+      ["Denizens", bestiary],
+      ["Return", backMenu, true],
     ],
   );
 }
+function credits() {
+  menu(
+    "credits",
+    "Credits",
+    '<em>EGEN · The Labyrinth Within</em><p>Created in ChatGPT for the Astra 6.3 Game Builders Challenge.</p><p>Original artwork and procedural environments<br>Three.js · Cinzel · EB Garamond · IBM Plex Mono</p><details><summary>Software &amp; font licences</summary><pre id="licenses"></pre></details><small>Version 1.0 · Desktop</small>',
+    [["Main menu", home, true]],
+  );
+  $("licenses").textContent = licenses;
+}
+$("credits").onclick = credits;
+$("learn").onclick = howTo;
 function settings() {
   menu(
     "settings",
@@ -253,6 +287,9 @@ function settings() {
       (showWeapon ? "checked" : "") +
       '></label><label>Reduced combat effects<input type="checkbox" id="quietEffects" ' +
       (quietEffects ? "checked" : "") +
+      "></label>" +
+      '<label>First-time hints<input id="help" type="checkbox" ' +
+      (hints ? "checked" : "") +
       "></label>" +
       ($("home").hidden
         ? ""
@@ -269,6 +306,11 @@ function settings() {
   $("look").oninput = (e) => {
     sensitivity = +e.target.value;
     set("look", sensitivity);
+  };
+  $("help").onchange = (e) => {
+    hints = +e.target.checked;
+    set("hints", hints);
+    lessons.clear();
   };
   $("snd").onchange = toggle;
   $("weaponView").onchange = toggleWeapon;
@@ -300,20 +342,25 @@ function releaseMouse() {
 function lockFailed(ticket, reason) {
   if (ticket !== attempt || mode !== "acquiring" || locked()) return;
   const framed = window.self !== window.top;
-  const help = framed
-    ? "Open the game directly in a browser tab or use the offline HTML file. This preview may restrict mouse capture."
-    : "Click Retry to allow mouse capture. If it stays blocked, check the browser’s site permissions or open the offline HTML in a desktop browser.";
-  menu(
-    "unlocked",
-    "Mouse capture paused",
-    "<p>" + help + "</p><em id=lockReason></em>",
+  const help =
+    (framed
+      ? "Open this game in a separate tab or retry capture. "
+      : "Your browser did not allow mouse capture. ") +
+    "You can also play with arrow keys to look, WASD to move, F to attack and X to dodge.";
+  menu("unlocked", "Mouse capture paused", "<p>" + help + "</p>", [
+    ["Retry capture", resume, true],
     [
-      ["Retry capture", resume, true],
-      ["Pause menu", pause],
+      "Play with keyboard",
+      () => {
+        keyboard = true;
+        p.lesson = null;
+        lessons.delete("move");
+        lessons.delete("combat");
+        resume();
+      },
     ],
-  );
-  $("lockReason").textContent =
-    reason?.message || "The browser did not grant pointer lock.";
+    ["Pause menu", pause],
+  ]);
 }
 function confirmLock() {
   if (!locked() || mode !== "acquiring") return;
@@ -322,6 +369,8 @@ function confirmLock() {
   html("mouseNote", "");
   ambience();
 }
+let keyboard = false;
+const inputReady = () => keyboard || locked();
 function resume() {
   if (mode === "acquiring") return;
   keys = {};
@@ -331,6 +380,13 @@ function resume() {
   show("tools", false);
   html("mouseNote", "Waiting for mouse capture…");
   canvas.focus?.({ preventScroll: true });
+  if (keyboard) {
+    mode = "play";
+    last = performance.now();
+    html("mouseNote", "Arrows look · F attack · X dodge · Esc pause");
+    ambience();
+    return;
+  }
   if (locked()) {
     confirmLock();
     return;
@@ -366,7 +422,7 @@ document.onpointerlockchange = () => {
   if (locked()) {
     if (mode === "acquiring") confirmLock();
     else if (mode !== "play") document.exitPointerLock();
-  } else if (mode === "play") pause();
+  } else if (mode === "play" && !keyboard) pause();
 };
 document.onvisibilitychange = () => {
   if (document.hidden && (mode === "play" || mode === "acquiring")) pause();
@@ -390,15 +446,25 @@ function pause() {
       mapCode() +
       "</small>",
     [
-      ["Resume & capture mouse", resume, true],
-      ["Field guide", guide],
-      ["Settings", settings],
-      ...(p.trial
+      [
+        keyboard ? "Resume with keyboard" : "Resume & capture mouse",
+        resume,
+        true,
+      ],
+      ...(keyboard
         ? [
-            ["Retry trial", retry],
-            ["Quick trials", trials],
+            [
+              "Switch to mouse",
+              () => {
+                keyboard = false;
+                resume();
+              },
+            ],
           ]
         : []),
+      ["How to play", howTo],
+      ["Field guide", guide],
+      ["Settings", settings],
       [
         "End expedition",
         () =>
@@ -422,26 +488,41 @@ function notify(msg, d = 3) {
   html("alert", msg);
   toast = d;
 }
-function trials() {
-  menu(
-    "trials",
-    "Quick trials",
-    "<p>Practice without changing your depth record. Press R during play to retry the same seed.</p>",
-    [
-      ["01 · Spike plate & tripwire", () => start(1)],
-      ["02 · Thornspitter", () => start(2)],
-      ["03 · Kilncaller", () => start(3)],
-      ["05 · Shrine · 150 corrupted", () => start(5)],
-      ["11 · Tempered sword & revolver", () => start(11)],
-      ["19 · Keeper hunt", () => start(19)],
-      ["Main menu", home],
-    ],
-  );
+let introduced = false,
+  openingAt = 0,
+  nextBeat = 0;
+const lessons = new Set();
+function prologue() {
+  if (introduced) return start();
+  mode = "intro";
+  show("home", false);
+  show("tools", false);
+  show("opening", true);
+  openingAt = performance.now();
+  nextBeat = 0;
+  tone(102, 31, 0.5, 0.12);
+  $("awaken").focus?.({ preventScroll: true });
 }
-function retry() {
-  start(p.trial, p.seed);
+function awaken() {
+  if (mode !== "intro") return;
+  introduced = true;
+  show("opening", false);
+  start();
+  if (
+    !quietEffects &&
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  )
+    for (const surface of [canvas, $("hud")])
+      surface.animate?.(
+        [
+          { clipPath: "ellipse(54% 0% at center)" },
+          { clipPath: "ellipse(92% 87% at center)" },
+        ],
+        { duration: 580, easing: "ease-out" },
+      );
 }
-function start(trial = 0, seed) {
+$("awaken").onclick = awaken;
+function start() {
   tone(125, 38, 1.5, 0.12);
   try {
     view ??= $("world").getContext("webgl2")
@@ -458,7 +539,9 @@ function start(trial = 0, seed) {
     return;
   }
   p = {
-    trial,
+    harvested: 0,
+    previousBest: best,
+    sanctuaries: new Set(),
     hunt: 0,
     hideWeapon: !showWeapon,
     hp: 100,
@@ -473,10 +556,7 @@ function start(trial = 0, seed) {
     errands: new Set(),
     uses: 0,
     seed:
-      seed ??
-      (chosenSeed === ""
-        ? Math.floor(Math.random() * 1e8)
-        : Number(chosenSeed)),
+      chosenSeed === "" ? Math.floor(Math.random() * 1e8) : Number(chosenSeed),
     awake: false,
     cleared: new Set(),
     gifts: new Set(),
@@ -496,33 +576,13 @@ function start(trial = 0, seed) {
     combat: 0,
   };
   p.purifyRoll = random(Math.imul(p.seed, 2654435761) + 308713);
-  if (trial >= 2) Object.assign(p, { shinki: true, pure: 20 });
-  if (trial === 5) {
-    p.gifts.add(5);
-    p.raw = 150;
-    p.pure = 0;
-  }
-  if (trial > 5)
-    Object.assign(p, {
-      blade: true,
-      pistol: true,
-      gun: true,
-      pure: 40,
-      raw: 100,
-    });
   p.roll = random(Math.imul(p.seed, 1580030173) + 71617);
   show("home", false);
   show("hud", true);
-  if (trial === 5) {
-    enter(5);
-    shrine();
-    return;
-  }
   resume();
-  enter(trial || 1);
+  enter(1);
 }
-$("practice").onclick = trials;
-$("play").onclick = () => start();
+$("play").onclick = prologue;
 const names = ["Hollow", "Briar imp", "Ash eater", "The Keeper"];
 const enemyName = (e) =>
   e.ranged ? (e.type === 1 ? "Thornspitter" : "Kilncaller") : names[e.type];
@@ -531,25 +591,12 @@ function initEnemy(e) {
   initFighter(e);
 }
 function enter(n) {
-  f = generate(p.seed, n, p.trial === 1 && n === 1);
+  f = generate(p.seed, n);
+  if (f.safe) p.sanctuaries.add(n);
   if (f.safe) p.hunt = 0;
   if (!f.safe && !f.village) {
     f.age = p.hunt * 15;
     f.pressure = Math.floor(f.age / 45);
-  }
-  if (p.trial === n && n <= 3) {
-    const ahead = (d) => ({ x: f.spawn.x, z: f.spawn.z - d });
-    f.relics = [];
-    f.statues = [];
-    f.stations = [];
-    f.traps =
-      n === 1
-        ? [
-            { ...ahead(8), type: 0, acrossZ: false },
-            { ...ahead(20), type: 3, acrossZ: false },
-          ]
-        : [];
-    f.enemies = n === 1 ? [] : [{ ...ahead(9), type: n - 1, ranged: true }];
   }
   if (!f.safe && p.shinki) f.stations = [];
   Object.assign(p, f.spawn, {
@@ -571,6 +618,9 @@ function enter(n) {
     lastStrike: null,
     reduced: !!quietEffects,
     callIn: 3.7,
+    lesson: null,
+    echo: 0,
+    floorTime: 0,
     pulseIn: 1.1,
     huntFlash: 0,
     discovery: false,
@@ -580,9 +630,7 @@ function enter(n) {
     damage: 0,
     swing: 0,
   });
-  if (p.trial === 5 && n === 5)
-    Object.assign(p, { x: 18, z: 37.45, yaw: -0.39 });
-  if (!p.trial && p.deep > best) {
+  if (p.deep > best) {
     best = p.deep;
     set("depth", best);
   }
@@ -594,7 +642,6 @@ function enter(n) {
     "floor",
     "<small>FLOOR " +
       pad(n) +
-      (p.trial ? " · TRIAL · R RETRY" : "") +
       (p.cleared.has(n) ? " · CLEARED" : "") +
       "</small><br>" +
       f.name,
@@ -614,16 +661,9 @@ function enter(n) {
     if (p.letter) f.statues.at(-1).hidden = false;
   } else if (!f.safe && !p.shinki && n >= 2)
     msg = "Search the side paths for Shinki · Q reveals its bearing";
-  if (p.trial === n)
-    msg = {
-      1: "Walk ahead · Q reveals mechanisms",
-      2: "Thornspitter",
-      3: "Kilncaller",
-      5: "Stillwater Grove · Safe ground",
-      11: "1 · Tempered sword     2 · Revolver",
-      19: "Find the Keeper · 1 sword · 2 revolver",
-    }[n];
-  notify(msg, p.trial === n ? 1.4 : 5);
+  if (n === 4 && !p.recipe)
+    msg = "The Keeper guards a recipe · Defeating it is optional";
+  notify(msg, 5);
   hud();
   view.draw(f, p, time);
   if (f.safe && !p.gifts.has(n)) blessing();
@@ -655,7 +695,10 @@ function blessing() {
   menu(
     "bless",
     "Sanctuary " + pad(f.n),
-    "<p>Choose one blessing for the rest of this expedition.</p><em>" +
+    (f.n === 5
+      ? "<p>Rest here. The jade shrine purifies essence and restores vitality. The red stall sells weapons. Approach either and press E.</p>"
+      : "") +
+      "<p>Choose one blessing for the rest of this expedition.</p><em>" +
       (f.n === 5
         ? "“You remember descending. Do you remember entering?”"
         : f.n === 10
@@ -954,27 +997,28 @@ function death(cause) {
   menu(
     "dead",
     "The eye closes",
-    "<em>" +
+    "<em>The labyrinth remembers you.</em><p>" +
       cause +
-      "</em><p></p>" +
+      "</p>" +
+      '<div class="depthScore"><small>' +
+      (p.deep > p.previousBest ? "New personal best" : "Deepest floor") +
+      "</small><strong>" +
+      pad(p.deep) +
+      "</strong></div>" +
       rows([
-        ["Deepest floor", pad(p.deep)],
-        ["Map seed", mapCode()],
         ["Personal best", pad(best)],
         [
           "Time survived",
           Math.floor(p.elapsed / 60) + "m " + Math.floor(p.elapsed % 60) + "s",
         ],
-        ["Slain", p.kills],
-        ["Divine sight", p.uses + " uses"],
+        ["Monsters slain", p.kills],
+        ["Essence harvested", p.harvested],
+        ["Sanctuaries found", p.sanctuaries.size],
+        ["Divine sight", p.uses + (p.uses === 1 ? " use" : " uses")],
+        ["Map seed", mapCode()],
       ]),
     [
-      ...(p.trial
-        ? [
-            ["Retry trial", retry, true],
-            ["Quick trials", trials],
-          ]
-        : [["Descend again", () => start(), true]]),
+      ["Descend again", () => start(), true],
       ["Main menu", home],
     ],
   );
@@ -992,6 +1036,12 @@ function eye() {
   } else return notify("Not enough life to sacrifice");
   notify(p.lastCost, 1.4);
   p.uses++;
+  if (p.uses === 1 && !p.awake) {
+    p.lesson = null;
+    p.echo = 4.6;
+    p.echoStep = 0;
+  }
+
   p.eye = p.duration;
   tone(230, 820, 1, 0.035);
 }
@@ -1079,6 +1129,7 @@ function attack(e) {
   else if (p.shinki) p.raw = Math.min(p.awake ? 400 : 150, p.raw + amount);
   b.shade = !!shade;
   b.gain = Math.max(0, (shade ? p.shade : p.raw) - before);
+  p.harvested += b.gain;
   if (b.gain) gather(b);
   if (sound) contactSound(ctx, p, e, b);
   if (e.type === 3 && !shade) {
@@ -1347,6 +1398,35 @@ function tick(dt) {
     monk.z = 23 + 0.84 * Math.sin(2 * monk.phase);
   }
   p.elapsed += dt;
+  p.floorTime += dt;
+  if (p.lesson) p.lesson.left -= dt;
+  if (keyboard) {
+    p.yaw += (held("ArrowRight") - held("ArrowLeft")) * dt * 2.38;
+    p.pitch = Math.max(
+      -1.27,
+      Math.min(
+        1.27,
+        p.pitch + (held("ArrowUp") - held("ArrowDown")) * dt * 1.54,
+      ),
+    );
+  }
+  if (p.echo > 0) {
+    p.echo = Math.max(0, p.echo - dt);
+    if (p.echo <= [3.25, 2.98, 2.1, 1.83][p.echoStep]) {
+      const answer = p.echoStep % 2;
+      tone(
+        answer ? 66 : 103,
+        answer ? 23 : 40,
+        answer ? 0.49 : 0.26,
+        answer ? 0.105 : 0.072,
+      );
+      if (answer && sound)
+        foley(ctx, 162, 36, 0.52, 0.26, p.echoStep === 1 ? -0.76 : 0.76, 1);
+      if (p.echoStep === 1 && toast <= 0 && p.combat === 0)
+        notify("Two hearts beat in the dark. Only one is yours.", 2.9);
+      p.echoStep++;
+    }
+  }
   p.huntFlash = Math.max(0, p.huntFlash - dt);
   fadeCombat(p, dt);
   if (p.harvests.length) {
@@ -1412,7 +1492,7 @@ function tick(dt) {
     if (wasAirborne && sound) foley(ctx, 410, 68, 0.29, 0.24);
     p.vy = 0;
   }
-  if (held(p.reverse ? "Space" : "Mouse") || keys.KeyF) {
+  if (held(p.reverse && !keyboard ? "Space" : "Mouse") || keys.KeyF) {
     if (!p.cool) attack(target());
   }
   updateTraps(f, p, delta, trip, spring, prev, (t) => {
@@ -1603,6 +1683,61 @@ function vesselHud() {
     ? '<svg stroke-linecap="round">' + streams + "</svg>"
     : "";
 }
+function lesson() {
+  if (!hints) return "";
+  // Interaction and Egen prompts take precedence over these one-time lessons.
+  const teach = (id, text, duration = 5) => {
+    if (lessons.has(id)) return false;
+    lessons.add(id);
+    p.lesson = { text, left: duration };
+    return true;
+  };
+  if (
+    !lessons.has("combat") &&
+    f.enemies.some((e) => dist(p, e) < 11 && f.visible(p, e))
+  )
+    teach(
+      "combat",
+      keyboard
+        ? "Hold F to attack or slip past · X dodges"
+        : "Hold left click to attack or slip past · Right click dodges",
+    );
+  if (p.lesson?.left > 0) return p.lesson.text;
+  if (!p.uses && f.n === 1 && p.floorTime < 6 && !lessons.has("move"))
+    teach(
+      "move",
+      keyboard
+        ? "WASD move · Arrows look · Space jumps"
+        : "WASD move · Mouse look · Shift sprint · Space jump",
+      4.5,
+    );
+  else if (p.harvested && p.shinki && !lessons.has("harvest"))
+    teach(
+      "harvest",
+      "Offer corrupted essence at the jade shrine every fifth floor.",
+    );
+  else if (f.pressure && !lessons.has("pulse"))
+    teach("pulse", "Each native kill brings the next pulse 15 seconds closer.");
+  else if (p.shinki && !lessons.has("shinki"))
+    teach(
+      "shinki",
+      "Shinki holds pure essence for sight. Hunt to collect corrupted essence.",
+    );
+  else if (f.n === 2 && !p.shinki && !lessons.has("chest"))
+    teach("chest", "Follow Shinki’s arrow with Q. Press E at the chest.");
+  else if (!p.uses && f.n === 1)
+    teach(
+      "path",
+      "Q shows the gold route and red traps · E at the gold gate",
+      6,
+    );
+  else if (p.uses && !lessons.has("sight"))
+    teach(
+      "sight",
+      "Gold leads down. Red marks traps. Sight costs max HP when pure runs out.",
+    );
+  return p.lesson?.left > 0 ? p.lesson.text : "";
+}
 function hud() {
   const active = p.eye > 0,
     e = target(),
@@ -1784,11 +1919,19 @@ function hud() {
                   : p.reverse
                     ? "Reversed " +
                       Math.ceil(p.reverse) +
-                      "s · A forward / D back / W right / S left · Space attack · Click jump"
-                    : p.elapsed < 9
-                      ? "WASD move　·　Mouse look　·　Hold click to attack　·　E descend"
-                      : "",
+                      (keyboard
+                        ? "s · A forward / D back / W right / S left"
+                        : "s · A forward / D back / W right / S left · Space attack · Click jump")
+                    : lesson(),
   );
+  $("echo").style.opacity =
+    p.echo > 0 && !p.reduced
+      ? Math.max(
+          0,
+          1 - Math.abs(p.echo - 2.98) * 3,
+          1 - Math.abs(p.echo - 1.83) * 3,
+        )
+      : 0;
   let hint = "";
   if (active) {
     let to = f.route(p)[1] || f.exit,
@@ -1824,8 +1967,12 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
+  if (mode === "intro" && now - openingAt > nextBeat && nextBeat < 4800) {
+    tone(86, 30, 0.28, 0.088);
+    nextBeat += 1370;
+  }
   if (mode !== "play") return;
-  if (!locked()) return pause();
+  if (!inputReady()) return pause();
   for (let rem = dt; rem > 0 && mode === "play"; rem -= 0.035)
     tick(Math.min(0.035, rem));
   if (mode === "play") {
@@ -1838,6 +1985,15 @@ function jump() {
   if (!p.y) p.vy = 6.3;
 }
 window.onkeydown = (e) => {
+  if (mode === "intro") {
+    if (e.repeat) return;
+    if (e.code === "Escape") home();
+    else if (e.code === "Enter" || e.code === "Space") {
+      e.preventDefault();
+      awaken();
+    }
+    return;
+  }
   if (e.code === "Escape") {
     if (e.repeat) return;
     if (
@@ -1855,8 +2011,9 @@ window.onkeydown = (e) => {
       ].includes(mode)
     )
       pause();
-    else if (mode === "trials") home();
-    else if (["guide", "settings", "bestiary"].includes(mode))
+    else if (
+      ["guide", "learn", "credits", "settings", "bestiary"].includes(mode)
+    )
       $("panel").lastChild.click();
     return;
   }
@@ -1868,13 +2025,13 @@ window.onkeydown = (e) => {
     }
     return;
   }
-  if (!locked()) return pause();
+  if (!inputReady()) return pause();
   if (["Space", "Tab"].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (e.repeat) return;
   switch (e.code) {
-    case "KeyR":
-      if (p.trial) retry();
+    case "KeyX":
+      if (keyboard && !p.dodge) p.dodge = 1.25;
       break;
     case "KeyV":
       toggleWeapon();
@@ -1886,7 +2043,7 @@ window.onkeydown = (e) => {
       eye();
       break;
     case "Space":
-      if (!p.reverse) jump();
+      if (!p.reverse || keyboard) jump();
       break;
     case "Tab":
       pack();
